@@ -49,6 +49,11 @@ public class Article {
     @JoinColumn(name = "compte_charge_id")
     private CompteOHADA compteCharge;
 
+    /** Fournisseur habituel (V171), facultatif. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "fournisseur_id")
+    private Fournisseur fournisseur;
+
     /** Compte d'achat (601x), débité au règlement d'une note de frais d'achat de marchandise — voir NoteFraisService. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "compte_achat_id")

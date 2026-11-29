@@ -31,7 +31,10 @@ public record ArticleResponse(
     boolean actif,
     boolean vendable,
     /** BOISSON seulement : sans consigne (pas de casier ni de vides, V134). */
-    boolean sansConsigne
+    boolean sansConsigne,
+    /** Fournisseur habituel (V171), facultatif. */
+    Long fournisseurId,
+    String fournisseurNom
 ) {
     public static ArticleResponse from(Article a) {
         var entrepot = a.getEntrepot();
@@ -56,7 +59,9 @@ public record ArticleResponse(
             a.getStockMin(),
             a.isActif(),
             a.estVendable(),
-            a.isSansConsigne()
+            a.isSansConsigne(),
+            a.getFournisseur() == null ? null : a.getFournisseur().getId(),
+            a.getFournisseur() == null ? null : a.getFournisseur().getNom()
         );
     }
 }

@@ -51,6 +51,7 @@ public class StockService {
     private final StockNiveauRepository niveauRepository;
     private final StockGrandLivreRepository stockGrandLivreRepository;
     private final CompteOHADARepository compteRepository;
+    private final com.mbsc.finapp.repository.FournisseurRepository fournisseurRepository;
     /** Opérations métier propriétaires d'un mouvement — voir {@link #exigerAnnulableSeul}. */
     private final VenteRepository venteRepository;
     private final ProductionRepository productionRepository;
@@ -159,7 +160,7 @@ public class StockService {
     private static ArticleRequest avecCode(ArticleRequest r, String code) {
         return new ArticleRequest(code, r.libelle(), r.uniteMesure(), r.type(), r.categorie(), r.societe(), r.entrepotId(),
             r.compteStockNumero(), r.compteChargeNumero(), r.compteProduitNumero(), r.compteAchatNumero(), r.prixVente(),
-            r.prixAchat(), r.minerais(), r.soumisTva(), r.stockMin(), r.actif(), r.sansConsigne());
+            r.prixAchat(), r.minerais(), r.soumisTva(), r.stockMin(), r.actif(), r.sansConsigne(), r.fournisseurId());
     }
 
     private void appliquerArticle(Article article, ArticleRequest req) {
@@ -188,6 +189,8 @@ public class StockService {
         article.setSoumisTva(req.soumisTva() == null || req.soumisTva());
         article.setStockMin(req.stockMin() == null ? BigDecimal.ZERO : req.stockMin());
         article.setActif(req.actif() == null || req.actif());
+        article.setFournisseur(req.fournisseurId() == null ? null : fournisseurRepository.findById(req.fournisseurId())
+            .orElseThrow(() -> RessourceIntrouvableException.of("Fournisseur", req.fournisseurId())));
         article.setCompteProduit(compteAuto(req.compteProduitNumero(), article.getCompteProduit(),
             type == TypeArticle.SERVICE ? COMPTE_PRODUIT_SERVICE : type == TypeArticle.MARCHANDISE ? COMPTE_PRODUIT_MARCHANDISE : null));
 
