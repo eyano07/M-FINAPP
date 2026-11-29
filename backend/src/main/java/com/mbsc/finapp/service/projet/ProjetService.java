@@ -224,7 +224,7 @@ public class ProjetService {
     @Transactional
     public Projet modifier(Long id, ProjetRequest r) {
         Projet p = projet(id);
-        exigerModifiable(p);
+        exigerBesoinsModifiables(p);
         jdbc.update("update projets set nom = ?, description = ? where id = ?", r.nom().trim(), vide(r.description()), id);
         return projet(id);
     }
@@ -244,7 +244,10 @@ public class ProjetService {
     @Transactional
     public Detail enregistrerBesoins(Long id, BesoinsRequest r) {
         Projet p = projet(id);
-        exigerModifiable(p);
+        exigerBesoinsModifiables(p);
+        if ("ENVOYE".equals(p.statut()) && r.besoins().isEmpty()) {
+            throw new IllegalArgumentException("Le projet est chez le comptable : gardez au moins un besoin.");
+        }
         jdbc.update("delete from projet_articles where projet_id = ?", id);
         int ordre = 0;
         BigDecimal taux = null;
@@ -267,6 +270,17 @@ public class ProjetService {
                 """, id, b.designation().trim(), vide(b.unite()), b.quantite(), prixUsd,
                 b.nature(), "ACHAT".equals(b.nature()) ? ComptesProjetService.PARENT_ACHAT : ComptesProjetService.PARENT_ACQUISITION,
                 ordre++, enFrancs ? "CDF" : "USD", prixSaisi);
+        }
+        if ("ENVOYE".equals(p.statut())) {
+            // Déjà chez le comptable, pas encore budgété : il est prévenu que la liste a changé.
+            Projet maj = projet(id);
+            String message = maj.code() + " — " + maj.nom() + " : liste de besoins modifiée par la logistique ("
+                + maj.nombreBesoins() + " besoin(s), " + maj.prevuUsd().setScale(2, RoundingMode.HALF_UP).toPlainString()
+                + " USD estimés).";
+            for (RoleType role : List.of(RoleType.COMPTABLE, RoleType.DFIN)) {
+                notifications.notifierRole(role, TypeNotification.PROJET_A_BUDGETER, "Besoins du projet modifiés", message,
+                    "/budgets/projets", null);
+            }
         }
         return consulter(id);
     }
@@ -525,6 +539,17 @@ public class ProjetService {
             insert into projet_mouvements (article_id, date_mouvement, type, quantite, montant_usd, article_lie_id, commentaire, auteur)
             values (?, ?, ?, ?, ?, ?, ?, ?)
             """, articleId, date, type, quantite, montant, articleLie, vide(commentaire), auteur);
+    }
+
+    /**
+     * Besoins modifiables (29/11/2026) : en brouillon, retourné, et aussi envoyé au comptable tant qu'il n'a pas créé le
+     * budget du projet (après, le budget part dans le circuit DA puis DFIN : la liste ne change plus).
+     */
+    private static void exigerBesoinsModifiables(Projet p) {
+        if (!List.of("BROUILLON", "RETOURNE", "ENVOYE").contains(p.statut())) {
+            throw new TransitionInvalideException("Le projet " + p.code() + " est « " + p.statut().toLowerCase()
+                + " » : son budget est créé, sa liste de besoins ne se modifie plus.");
+        }
     }
 
     private static void exigerModifiable(Projet p) {

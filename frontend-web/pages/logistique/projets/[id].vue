@@ -42,7 +42,10 @@ const occupe = ref(false)
 
 useHead({ title: computed(() => (detail.value ? `Projet ${detail.value.projet.code} — ${detail.value.projet.nom}` : 'Projet')) })
 
-const modifiable = computed(() => ['BROUILLON', 'RETOURNE'].includes(detail.value?.projet.statut || ''))
+// Besoins modifiables en brouillon, retournés, et encore après l'envoi au comptable tant qu'il n'a pas créé le budget.
+const modifiable = computed(() => ['BROUILLON', 'RETOURNE', 'ENVOYE'].includes(detail.value?.projet.statut || ''))
+const dejaEnvoye = computed(() => detail.value?.projet.statut === 'ENVOYE')
+const supprimable = computed(() => ['BROUILLON', 'RETOURNE'].includes(detail.value?.projet.statut || ''))
 
 async function charger() {
   erreur.value = ''
@@ -85,7 +88,7 @@ async function enregistrerBesoins(puisEnvoyer = false) {
       await api(`/logistique/projets/${id.value}/envoyer`, { method: 'POST' })
       succes.value = 'Projet envoyé au comptable, qui va créer son budget.'
     } else {
-      succes.value = 'Besoins enregistrés.'
+      succes.value = dejaEnvoye.value ? 'Besoins modifiés : le comptable est prévenu.' : 'Besoins enregistrés.'
     }
     await charger()
   } catch (e) {
@@ -203,7 +206,7 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
         <v-btn variant="tonal" rounded="lg" prepend-icon="mdi-printer-outline" @click="imprimer">Imprimer</v-btn>
         <v-btn color="success" variant="tonal" rounded="lg" prepend-icon="mdi-file-excel-outline" :loading="exportEnCours" @click="exporter">Excel</v-btn>
         <v-btn v-if="peutEcrire && detail.projet.statut === 'BUDGETE'" variant="tonal" rounded="lg" prepend-icon="mdi-archive-outline" @click="cloturer">Clôturer</v-btn>
-        <v-btn v-if="peutEcrire && modifiable" variant="text" color="error" rounded="lg" prepend-icon="mdi-delete-outline" @click="supprimer">Supprimer</v-btn>
+        <v-btn v-if="peutEcrire && supprimable" variant="text" color="error" rounded="lg" prepend-icon="mdi-delete-outline" @click="supprimer">Supprimer</v-btn>
         <v-btn variant="text" prepend-icon="mdi-arrow-left" to="/logistique/projets">Projets</v-btn>
       </div>
     </div>
@@ -280,8 +283,12 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
       <div v-if="modifiable && peutEcrire" class="pa-4 d-flex flex-wrap ga-2 no-print">
         <v-btn variant="tonal" prepend-icon="mdi-plus" @click="ajouterBesoin">Ajouter un besoin</v-btn>
         <v-spacer />
-        <v-btn variant="outlined" :loading="occupe" :disabled="!besoinsValides" prepend-icon="mdi-content-save-outline" @click="enregistrerBesoins(false)">Enregistrer</v-btn>
-        <v-btn color="primary" :loading="occupe" :disabled="!besoinsValides || !besoins.length" prepend-icon="mdi-send" @click="enregistrerBesoins(true)">Envoyer au comptable</v-btn>
+        <span v-if="dejaEnvoye" class="text-caption text-medium-emphasis align-self-center">
+          Déjà chez le comptable : modifiable jusqu'à la création du budget, le comptable est prévenu de chaque changement.
+        </span>
+        <v-btn :variant="dejaEnvoye ? 'flat' : 'outlined'" :color="dejaEnvoye ? 'primary' : undefined" :loading="occupe" :disabled="!besoinsValides || (dejaEnvoye && !besoins.length)"
+          prepend-icon="mdi-content-save-outline" @click="enregistrerBesoins(false)">{{ dejaEnvoye ? 'Enregistrer les modifications' : 'Enregistrer' }}</v-btn>
+        <v-btn v-if="!dejaEnvoye" color="primary" :loading="occupe" :disabled="!besoinsValides || !besoins.length" prepend-icon="mdi-send" @click="enregistrerBesoins(true)">Envoyer au comptable</v-btn>
       </div>
       <p v-else-if="detail.projet.statut === 'ENVOYE'" class="pa-4 mb-0 text-medium-emphasis">En attente du comptable, qui crée le budget du projet.</p>
     </v-card>
