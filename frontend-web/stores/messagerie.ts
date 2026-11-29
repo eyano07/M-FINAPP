@@ -19,6 +19,9 @@ export interface EvenementMessagerie {
   message: MessageItem
 }
 
+/** Conversation ouverte : le fil général ou la conversation privée avec un agent. */
+export type Selection = { type: 'fil' } | { type: 'prive'; agentId: number }
+
 /** Clé d'une conversation : `fil` pour le fil général, `p:<agent>` pour une conversation privée. */
 export function cleConversation(canal: 'FIL' | 'PRIVE', avecId: number | null): string {
   return canal === 'FIL' ? 'fil' : `p:${avecId}`
