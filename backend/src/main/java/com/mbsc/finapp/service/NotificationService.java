@@ -234,6 +234,41 @@ public class NotificationService {
     }
 
     /**
+     * Messagerie interne : notifie chacun de ces destinataires, sauf ceux qui ont deja une notification non lue de ce
+     * type et de ce lien. Une personne ne recoit donc qu'une notification tant qu'elle n'a pas ouvert la conversation,
+     * quel que soit le nombre de messages arrives entre-temps.
+     *
+     * @return le nombre de notifications creees
+     */
+    @Transactional
+    public int notifierSansDoublon(Collection<User> destinataires, TypeNotification type, String titre, String message,
+                                   String lien) {
+        java.util.Set<Long> deja = notificationRepository.destinatairesAvecNonLue(type, lien);
+        int creees = 0;
+        for (User destinataire : destinataires) {
+            if (destinataire == null || !deja.add(destinataire.getId())) continue;
+            enregistrer(Notification.builder()
+                .destinataire(destinataire)
+                .type(type)
+                .titre(titre)
+                .message(message)
+                .lien(lien)
+                .lue(false)
+                .build());
+            creees++;
+        }
+        return creees;
+    }
+
+    /** Marque lues les notifications de ce type et de ce lien de cet utilisateur (conversation ouverte). */
+    @Transactional
+    public void marquerLuesParLien(Long userId, TypeNotification type, String lien) {
+        if (notificationRepository.marquerLuesParLien(userId, type, lien) > 0) {
+            push.rafraichirWidgets(List.of(userId));
+        }
+    }
+
+    /**
      * Destinataires d'une notification de groupe : les utilisateurs actifs des roles donnes, plus {@code aussi} s'il est
      * actif, chacun une seule fois (un compte qui cumule deux roles n'est pas notifie deux fois), sans l'auteur de
      * l'action.
@@ -304,18 +339,33 @@ public class NotificationService {
     }
 
     private void pousser(Long userId, NotificationResponse payload) {
+        pousserEvenement(userId, "notification", payload);
+    }
+
+    /**
+     * Envoie un evenement nomme sur les flux temps reel ouverts de cet utilisateur (tous ses onglets). Sert aussi a la
+     * messagerie interne (evenement {@code messagerie}) : les messages s'affichent en direct.
+     */
+    public void pousserEvenement(Long userId, String nom, Object payload) {
         List<SseEmitter> liste = emetteurs.get(userId);
         if (liste == null || liste.isEmpty()) return;
 
         for (SseEmitter emitter : liste) {
             try {
                 synchronized (emitter) {
-                    emitter.send(SseEmitter.event().name("notification").data(payload));
+                    emitter.send(SseEmitter.event().name(nom).data(payload));
                 }
             } catch (IOException | IllegalStateException e) {
                 liste.remove(emitter);
             }
         }
+    }
+
+    /** Utilisateurs qui ont au moins un flux temps reel ouvert (un onglet du site connecte). */
+    public java.util.Set<Long> utilisateursConnectes() {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        emetteurs.forEach((userId, liste) -> { if (!liste.isEmpty()) ids.add(userId); });
+        return ids;
     }
 
     private void envoyerHeartbeats() {

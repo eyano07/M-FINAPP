@@ -21,6 +21,13 @@ class PushServiceTest {
     }
 
     @Test
+    void les_messages_de_la_messagerie_vont_au_telephone() {
+        assertThat(PushService.concerneLeTelephone("/messagerie")).isTrue();
+        assertThat(PushService.concerneLeTelephone("/messagerie?avec=12")).isTrue();
+        assertThat(PushService.concerneLeTelephone("/admin/messagerie")).isFalse();
+    }
+
+    @Test
     void un_jeton_inconnu_de_firebase_est_retire() {
         assertThat(PushService.jetonPerime(404, "{}")).isTrue();
         assertThat(PushService.jetonPerime(400, "{\"error\":{\"details\":[{\"errorCode\":\"UNREGISTERED\"}]}}")).isTrue();

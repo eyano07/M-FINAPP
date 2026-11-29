@@ -80,6 +80,11 @@ public final class AuditLibelles {
         r("PUT", "/profil", "Modification du profil personnel");
         r("PUT", "/profil/mot-de-passe", "Changement du mot de passe personnel");
         r("POST", "/profil/photo", "Remplacement de la photo de profil");
+        // --- Messagerie interne (V173) : le contenu des messages n'est jamais journalisé --------------------------
+        r("POST", "/messagerie/fil", "Message envoyé dans le fil général de la messagerie");
+        r("POST", "/messagerie/fil/lu", "Fil général de la messagerie marqué comme lu");
+        r("POST", "/messagerie/prives/{}", "Message privé envoyé à l'agent n° {0}");
+        r("POST", "/messagerie/prives/{}/lu", "Conversation privée avec l'agent n° {0} marquée comme lue");
         r("POST", "/ia/suggestion-compte", "Suggestion de compte comptable par l'IA");
         r("POST", "/sync/batch", "Synchronisation d'opérations du poste de caisse");
 

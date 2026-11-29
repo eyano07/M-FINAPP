@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * de frais et la comptabilité ; le caissier y tient en plus la trésorerie et la vente. Une requête venue de
  * l'application (reconnue à son agent utilisateur {@value #AGENT}, ajouté par la vue web de l'application à toutes ses
  * requêtes) qui modifie des données est refusée (403, code {@value #CODE}), sauf : la connexion et les jetons, son
- * propre compte ({@code /profil} : mot de passe, double authentification, préférences), les notifications,
+ * propre compte ({@code /profil} : mot de passe, double authentification, préférences), les notifications, la messagerie interne,
  * l'inscription du téléphone aux notifications push, les décisions sur une note (vérifier, transmettre, approuver,
  * rejeter, observation, priorité) et sur un budget ({@link #DECISIONS_BUDGET}), pour le caissier les saisies de {@link #SAISIES_CAISSIER}, pour le comptable
  * celles de {@link #SAISIES_COMPTABLE}, pour le DFIN les corrections de {@link #CORRECTIONS_DFIN} et pour le DA les
@@ -113,6 +113,8 @@ public class ApplicationMobileFilter extends OncePerRequestFilter {
         // Son propre compte : mot de passe (provisoire à remplacer au premier accès), double authentification, préférences.
         if (chemin.equals("/profil") || chemin.startsWith("/profil/")) return true;
         if (chemin.equals("/appareils") || chemin.startsWith("/appareils/")) return true;
+        // Messagerie interne (29/11/2026) : écrire dans le fil général et en privé, marquer comme lu, pour tout agent.
+        if (chemin.equals("/messagerie") || chemin.startsWith("/messagerie/")) return true;
         if (caissier && (SAISIES_CAISSIER.matcher(chemin).matches()
             || (methode.equals("POST") && chemin.equals(SUGGESTION_COMPTE)))) {
             return true;

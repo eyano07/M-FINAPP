@@ -30,4 +30,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** Destinataires d'une notification adressee a un role (comptes actifs uniquement). */
     List<User> findByRoles_NomAndActifTrue(RoleType nom);
+
+    /** Agents actifs (messagerie interne : participants du fil général, interlocuteurs possibles). */
+    List<User> findByActifTrueOrderByPrenomAscNomAsc();
 }

@@ -113,6 +113,8 @@ onUnmounted(() => {
 
 const TYPE_META: Record<string, { icon: string; color: string }> = {
   NOTE_SOUMISE:   { icon: 'mdi-send-circle-outline',   color: '#7c3aed' },
+  // Messagerie interne : nouveau message (fil général ou privé).
+  MESSAGE:        { icon: 'mdi-forum-outline',         color: '#2563eb' },
   NOTE_VERIFIEE:  { icon: 'mdi-check-circle-outline',  color: '#f97316' },
   NOTE_VALIDEE:   { icon: 'mdi-check-decagram-outline', color: '#0891b2' },
   NOTE_REJETEE:   { icon: 'mdi-close-circle-outline',  color: '#dc2626' },

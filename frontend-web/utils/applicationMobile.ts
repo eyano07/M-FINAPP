@@ -65,6 +65,8 @@ function sous(chemin: string, racine: string) {
 export function routePermiseDansApplication(chemin: string, roles: string[] = []): boolean {
   const c = chemin.replace(/\/$/, '') || '/'
   if (['/login', '/changer-mot-de-passe', '/double-authentification', '/profil', '/aide', '/a-propos', '/'].includes(c)) return true
+  // Messagerie interne (29/11/2026) : fil général et messages privés, pour tous les rôles (ApplicationMobileFilter l'accepte).
+  if (c === '/messagerie') return true
   if (roles.includes('CAISSIER') && PAGES_CAISSIER.some(p => sous(c, p))) return true
   // Le DA fixe les seuils de priorité des notes depuis son téléphone (le serveur l'accepte du DA seul).
   if (roles.includes('DA') && c === '/notes-frais/parametres-priorite') return true
