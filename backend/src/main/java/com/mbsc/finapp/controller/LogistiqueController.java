@@ -22,10 +22,19 @@ import java.util.List;
 public class LogistiqueController {
 
     private final StockService service;
+    private final com.mbsc.finapp.service.AchatStockService achats;
     private final StockExcelService excelService;
     private final com.mbsc.finapp.service.SortieConsommableService sortiesConsommables;
 
     // Articles
+    /** Demande d'achat de marchandises : note de frais soumise au DFIN ; le stock augmente au paiement. */
+    @PostMapping("/achats")
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    public com.mbsc.finapp.service.AchatStockService.AchatResponse demanderAchat(
+            @jakarta.validation.Valid @RequestBody com.mbsc.finapp.service.AchatStockService.AchatRequest req) {
+        return achats.demander(req);
+    }
+
     @GetMapping("/articles")
     public List<ArticleResponse> listerArticles() {
         return service.listerArticles();
