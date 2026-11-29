@@ -122,7 +122,13 @@ public class ProjetService {
     }
 
     private static final String SELECT_PROJET = """
-        select p.*, b.reference as budget_reference, b.statut as budget_statut,
+        select p.*, b.reference as budget_reference,
+               -- Étape du circuit : statut de la dernière version du budget (révisions comprises).
+               (with recursive lignee as (
+                    select r.id, r.statut from budgets r where r.id = p.budget_id
+                    union all
+                    select r2.id, r2.statut from budgets r2 join lignee on r2.revision_de_id = lignee.id)
+                select statut from lignee order by id desc limit 1) as budget_statut,
                (select count(*) from projet_articles a where a.projet_id = p.id) as nb,
                (select coalesce(sum(a.quantite_prevue * a.prix_estime_usd), 0) from projet_articles a where a.projet_id = p.id) as prevu,
                (select coalesce(sum(m.montant_usd), 0) from projet_mouvements m join projet_articles a on a.id = m.article_id

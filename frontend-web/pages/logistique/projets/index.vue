@@ -74,6 +74,16 @@ async function exporter() {
   }
 }
 
+/** Étape du budget du projet dans le circuit comptable -> DFIN -> DA -> DFIN (dernière révision). */
+const CIRCUIT: Record<string, { libelle: string, couleur: string, icone: string }> = {
+  BROUILLON: { libelle: 'Budget en brouillon', couleur: 'grey', icone: 'mdi-pencil-outline' },
+  A_VERIFIER_DFIN: { libelle: 'Chez le DFIN (à vérifier)', couleur: 'orange', icone: 'mdi-file-search-outline' },
+  SOUMIS: { libelle: 'Validé DFIN · chez le DA', couleur: 'blue', icone: 'mdi-check' },
+  APPROUVE: { libelle: 'Validé DA · à exécuter', couleur: 'green', icone: 'mdi-check-decagram-outline' },
+  EN_EXECUTION: { libelle: 'Exécuté par le DFIN', couleur: 'teal', icone: 'mdi-play-circle-outline' },
+  REJETE: { libelle: 'Budget rejeté', couleur: 'red', icone: 'mdi-close-octagon-outline' },
+  CLOTURE: { libelle: 'Budget clôturé', couleur: 'brown', icone: 'mdi-archive-outline' },
+}
 const STATUTS: Record<string, { libelle: string, couleur: string }> = {
   BROUILLON: { libelle: 'Brouillon', couleur: 'grey' },
   ENVOYE: { libelle: 'Envoyé au comptable', couleur: 'blue' },
@@ -105,13 +115,19 @@ const fmt = (v: number | null | undefined) => new Intl.NumberFormat('fr-FR', { m
     <v-card class="classroom-card">
       <v-table density="comfortable">
         <thead>
-          <tr><th>Projet</th><th>Statut</th><th>Budget</th><th class="text-end">Besoins</th><th class="text-end">Prévu (USD)</th><th class="text-end">Payé (USD)</th><th class="text-end">Reste (USD)</th></tr>
+          <tr><th>Projet</th><th>Statut</th><th>Circuit du budget</th><th>Budget</th><th class="text-end">Besoins</th><th class="text-end">Prévu (USD)</th><th class="text-end">Payé (USD)</th><th class="text-end">Reste (USD)</th></tr>
         </thead>
         <tbody>
-          <tr v-if="!chargement && !projets.length"><td colspan="7" class="text-center text-medium-emphasis py-6">Aucun projet pour l'instant.</td></tr>
+          <tr v-if="!chargement && !projets.length"><td colspan="8" class="text-center text-medium-emphasis py-6">Aucun projet pour l'instant.</td></tr>
           <tr v-for="p in projets" :key="p.id" class="ligne-projet" @click="navigateTo(`/logistique/projets/${p.id}`)">
             <td><div class="font-weight-bold">{{ p.nom }}</div><div class="text-caption text-medium-emphasis">{{ p.code }}</div></td>
             <td><v-chip size="small" variant="tonal" :color="STATUTS[p.statut]?.couleur">{{ STATUTS[p.statut]?.libelle || p.statut }}</v-chip></td>
+            <td>
+              <v-chip v-if="p.budgetStatut && CIRCUIT[p.budgetStatut]" size="small" variant="tonal" :color="CIRCUIT[p.budgetStatut].couleur"
+                :prepend-icon="CIRCUIT[p.budgetStatut].icone">{{ CIRCUIT[p.budgetStatut].libelle }}</v-chip>
+              <span v-else-if="p.statut === 'ENVOYE'" class="text-caption text-medium-emphasis">Chez le comptable</span>
+              <span v-else class="text-caption text-medium-emphasis">—</span>
+            </td>
             <td class="text-caption">{{ p.budgetReference || '—' }}</td>
             <td class="text-end">{{ p.nombreBesoins }}</td>
             <td class="text-end">{{ fmt(p.prevuUsd) }}</td>
