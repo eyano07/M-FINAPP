@@ -75,7 +75,7 @@ const enExecution = computed(() => budgets.value.find(b => b.statut === 'EN_EXEC
 // Budgets qui couvriraient le mois en cours mais n'en contrôlent pas encore les dépenses : approuvés (à mettre en
 // exécution) d'abord, puis soumis (à approuver).
 const enAttente = computed(() => budgets.value
-  .filter(b => ['APPROUVE', 'SOUMIS'].includes(b.statut) && b.typeBudget !== 'SECONDAIRE' && b.exercice === aujourdhui.getFullYear()
+  .filter(b => ['APPROUVE', 'SOUMIS', 'A_VERIFIER_DFIN'].includes(b.statut) && b.typeBudget !== 'SECONDAIRE' && b.exercice === aujourdhui.getFullYear()
     && dansLaPeriode(moisCourant, b.moisDebut || 1, b.moisFin || 12))
   .sort((a, b) => (a.statut === 'APPROUVE' ? 0 : 1) - (b.statut === 'APPROUVE' ? 0 : 1)))
 const enDepassement = computed(() => budgets.value.filter(b => b.statut === 'EN_EXECUTION' && (Number(b.montantDepassement) > 0 || b.servicesEnDepassement?.length)))

@@ -108,6 +108,12 @@ public class BudgetController {
         return service.soumettre(id);
     }
 
+    /** Le DFIN vérifie un budget soumis par le comptable et le transmet au DA. */
+    @PostMapping("/{id}/verifier")
+    public BudgetResponse verifier(@PathVariable Long id) {
+        return service.verifier(id);
+    }
+
     @PostMapping("/{id}/approuver")
     public BudgetResponse approuver(@PathVariable Long id,
                                     @Valid @RequestBody(required = false) ActionWorkflowRequest action) {

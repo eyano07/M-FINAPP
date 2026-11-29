@@ -311,18 +311,53 @@ public class BudgetService {
         if (budget.getLignes().isEmpty() || total.signum() <= 0) {
             throw new IllegalArgumentException("Un budget sans aucun montant prévu ne peut pas être soumis.");
         }
-        budget.setStatut(StatutBudget.SOUMIS);
+        User auteur = currentUser.requireUser();
+        // Budget soumis par le comptable (29/11/2026) : le DFIN le vérifie d'abord, puis le transmet au DA. Soumis par le
+        // DFIN (ou l'administrateur), il part directement au DA.
+        boolean parLeDfin = auteur.getRoles().stream()
+            .anyMatch(r -> r.getNom() == RoleType.DFIN || r.getNom() == RoleType.ADMIN);
         budget.setDateSoumission(Instant.now());
+        if (!parLeDfin) {
+            budget.setStatut(StatutBudget.A_VERIFIER_DFIN);
+            log.info("Budget {} soumis au DFIN pour vérification", budget.getReference());
+            BudgetResponse reponse = BudgetResponse.from(budget);
+            soumissions.enregistrer(budget.getId(), nom(auteur), reponse.lignes());
+            notifications.notifierBudget(List.of(RoleType.DFIN), null, auteur, TypeNotification.BUDGET_SOUMIS, "Budget à vérifier",
+                designation(budget) + revision(budget) + " : " + montant(reponse.totalCharges().add(reponse.totalInvestissements()))
+                    + " USD de dépenses prévues. Soumis par " + nom(auteur) + " : vérifiez-le puis transmettez-le au "
+                    + "DA.", budget);
+            return reponse;
+        }
+        budget.setStatut(StatutBudget.SOUMIS);
         log.info("Budget {} soumis pour approbation", budget.getReference());
         BudgetResponse reponse = BudgetResponse.from(budget);
-        User auteur = currentUser.requireUser();
         soumissions.enregistrer(budget.getId(), nom(auteur), reponse.lignes());
+        notifierDa(budget, reponse, auteur);
+        return reponse;
+    }
+
+    /** Le DFIN a vérifié le budget soumis par le comptable : il part chez le DA pour approbation. */
+    @PreAuthorize(EXECUTION)
+    @Transactional
+    public BudgetResponse verifier(Long id) {
+        Budget budget = charger(id);
+        exigerEtat(budget, StatutBudget.A_VERIFIER_DFIN, "vérifier");
+        User dfin = currentUser.requireUser();
+        budget.setStatut(StatutBudget.SOUMIS);
+        log.info("Budget {} vérifié par le DFIN, transmis au DA", budget.getReference());
+        BudgetResponse reponse = BudgetResponse.from(budget);
+        notifierDa(budget, reponse, dfin);
+        notifications.notifierBudget(List.of(), budget.getElaborePar(), dfin, TypeNotification.BUDGET_SOUMIS, "Budget vérifié par le DFIN",
+            designation(budget) + " vérifié par " + nom(dfin) + " : transmis au DA pour approbation.", budget);
+        return reponse;
+    }
+
+    private void notifierDa(Budget budget, BudgetResponse reponse, User auteur) {
         notifications.notifierBudget(List.of(RoleType.DA), null, auteur, TypeNotification.BUDGET_SOUMIS, "Budget à approuver",
             designation(budget) + revision(budget) + " : " + montant(reponse.totalCharges().add(reponse.totalInvestissements()))
                 + " USD de dépenses prévues" + (reponse.totalProduits().signum() > 0 ? ", " + montant(reponse.totalProduits()) + " USD de recettes" : "")
                 + (budget.parService() ? ", réparti par service" : "") + ". Soumis par " + nom(auteur) + ".",
             budget);
-        return reponse;
     }
 
     @PreAuthorize(APPROBATION)
@@ -346,11 +381,23 @@ public class BudgetService {
         return BudgetResponse.from(budget);
     }
 
-    @PreAuthorize(APPROBATION)
+    /** Rejet par le DA (budget soumis) ou par le DFIN (budget à vérifier). */
+    @PreAuthorize("hasAnyRole('DA', 'DFIN')")
     @Transactional
     public BudgetResponse rejeter(Long id, ActionWorkflowRequest action) {
         Budget budget = charger(id);
-        exigerEtat(budget, StatutBudget.SOUMIS, "rejeter");
+        boolean aVerifier = budget.getStatut() == StatutBudget.A_VERIFIER_DFIN;
+        User acteur = currentUser.requireUser();
+        boolean estDfin = acteur.getRoles().stream().anyMatch(r -> r.getNom() == RoleType.DFIN);
+        boolean estDa = acteur.getRoles().stream().anyMatch(r -> r.getNom() == RoleType.DA);
+        if (aVerifier ? !estDfin : !estDa) {
+            throw new TransitionInvalideException(aVerifier
+                ? "Ce budget attend la vérification du DFIN : lui seul peut le rejeter."
+                : "Ce budget attend l'approbation du DA : lui seul peut le rejeter.");
+        }
+        if (!aVerifier) {
+            exigerEtat(budget, StatutBudget.SOUMIS, "rejeter");
+        }
         if (action == null || !StringUtils.hasText(action.commentaire())) {
             throw new IllegalArgumentException("Un motif de rejet est obligatoire");
         }

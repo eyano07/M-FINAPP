@@ -131,6 +131,8 @@ export const fmtTaux = (v: unknown) => (v === null || v === undefined ? '—' : 
 
 export const STATUTS_BUDGET: Record<string, { label: string, color: string, icon: string }> = {
   BROUILLON: { label: 'Brouillon', color: 'grey', icon: 'mdi-pencil-outline' },
+  // Soumis par le comptable : le DFIN le vérifie puis le transmet au DA (29/11/2026).
+  A_VERIFIER_DFIN: { label: 'À vérifier par le DFIN', color: 'orange', icon: 'mdi-file-search-outline' },
   SOUMIS: { label: 'Soumis au DA', color: 'blue', icon: 'mdi-send-outline' },
   APPROUVE: { label: 'Approuvé', color: 'green', icon: 'mdi-check-decagram-outline' },
   REJETE: { label: 'Rejeté', color: 'red', icon: 'mdi-close-octagon-outline' },

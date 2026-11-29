@@ -11,6 +11,8 @@ package com.mbsc.finapp.domain.enums;
  */
 public enum StatutBudget {
     BROUILLON,
+    /** Soumis par le comptable : le DFIN le vérifie, puis le transmet au DA (29/11/2026). */
+    A_VERIFIER_DFIN,
     SOUMIS,        // DFIN soumet
     APPROUVE,      // DA approuve (apres CA)
     REJETE,

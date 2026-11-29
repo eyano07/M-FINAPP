@@ -2,7 +2,7 @@
 /**
  * Projets à budgéter (27/11/2026), côté comptable et DFIN : à partir de la liste de besoins de la logistique, création
  * d'un sous-compte « Projet … » par besoin (6588 pour un achat divers ; 6058 ou 21-24 pour une acquisition) puis du
- * budget SECONDAIRE du projet en brouillon. Le comptable le soumet ensuite au DA depuis la page du budget ; le DFIN
+ * budget SECONDAIRE du projet, aussitôt soumis : le DFIN le vérifie, le DA l'approuve ; le DFIN
  * le met en exécution.
  */
 import { DUREES, periodesDe, type DureeBudget } from '~/composables/useBudget'
@@ -29,7 +29,14 @@ async function charger() {
     chargement.value = false
   }
 }
-onMounted(charger)
+// Arrivée depuis la page du projet (« Créer le budget ») : la création s'ouvre directement pour ce projet.
+const route = useRoute()
+onMounted(async () => {
+  await charger()
+  const id = Number(route.query.creer)
+  const p = id ? projets.value.find(x => x.id === id && x.statut === 'ENVOYE') : undefined
+  if (p) await ouvrirCreation(p)
+})
 const aBudgeter = computed(() => projets.value.filter(p => p.statut === 'ENVOYE'))
 const autres = computed(() => projets.value.filter(p => p.statut !== 'ENVOYE'))
 
@@ -142,7 +149,7 @@ const STATUTS: Record<string, string> = { BUDGETE: 'Budgété', RETOURNE: 'Retou
             <v-select v-if="creation.duree !== 'ANNUEL'" v-model="creation.periode" :items="periodesDe(creation.duree)" label="Période" variant="outlined" density="comfortable" hide-details style="max-width: 200px" />
           </div>
           <p class="text-caption text-medium-emphasis">
-            Un sous-compte est créé par besoin, libellé « Projet {{ creation.projet.nom }} — … » : sous <strong>6588</strong> pour un achat divers,
+            Un sous-compte est créé par besoin, libellé « Projet — … » (lié à aucun projet) : sous <strong>6588</strong> pour un achat divers,
             sous <strong>6058</strong> ou un compte d'immobilisation <strong>21 à 24</strong> pour une acquisition (une immobilisation crée aussi sa fiche au paiement).
           </p>
           <v-table density="compact">
@@ -165,7 +172,7 @@ const STATUTS: Record<string, string> = { BUDGETE: 'Budgété', RETOURNE: 'Retou
           </v-table>
         </v-card-text>
         <v-card-actions class="px-5 pb-4">
-          <span class="text-caption text-medium-emphasis">Le budget est créé en brouillon : soumettez-le ensuite au DA depuis sa page.</span>
+          <span class="text-caption text-medium-emphasis">Créer le budget valide l'état de besoins : il part chez le DFIN, qui le vérifie, puis chez le DA pour approbation.</span>
           <v-spacer /><v-btn variant="text" @click="creation.ouvert = false">Annuler</v-btn>
           <v-btn color="primary" variant="flat" :disabled="!creationValide" :loading="creation.enCours" @click="creerBudget">Créer les comptes et le budget</v-btn>
         </v-card-actions>
