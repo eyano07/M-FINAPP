@@ -50,6 +50,7 @@ public class MobileMoneyService {
 
     private final TransactionMobileMoneyRepository transactionRepository;
     private final NoteFraisRepository noteRepository;
+    private final NotificationService notificationService;
     private final PieceComptableRepository pieceRepository;
     private final EcritureComptableService comptabilite;
     private final ConversionDeviseService conversionDevise;
@@ -227,6 +228,9 @@ public class MobileMoneyService {
 
         log.info("Note {} payee par mobile money ({}) par {} [recu={}]",
             note.getReference(), operateurMM.getNom(), operateur.getEmail(), saved.getNumeroRecu());
+        // Le créateur de la note est prévenu du paiement, comme à la caisse.
+        notificationService.notifierUtilisateur(note.getCreateur(), com.mbsc.finapp.domain.enums.TypeNotification.NOTE_PAYEE,
+            "Note payée", note.getReference() + " — reçu " + saved.getNumeroRecu(), "/notes-frais/" + note.getId(), note);
         return TransactionMobileMoneyResponse.from(saved);
     }
 

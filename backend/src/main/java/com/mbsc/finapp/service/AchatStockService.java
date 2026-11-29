@@ -12,7 +12,6 @@ import com.mbsc.finapp.exception.RessourceIntrouvableException;
 import com.mbsc.finapp.repository.ArticleRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -42,12 +41,15 @@ public class AchatStockService {
 
     private final NoteFraisService notesFrais;
     private final ArticleRepository articles;
+    private final com.mbsc.finapp.repository.FournisseurRepository fournisseurs;
+    private final NotificationService notifications;
 
     public record LigneAchat(@NotNull Long articleId, Long entrepotId,
                              @NotNull @DecimalMin("0.001") BigDecimal quantite,
                              @NotNull @DecimalMin("0.01") BigDecimal prixUnitaire) { }
 
-    public record AchatRequest(@NotBlank @Size(max = 200) String fournisseur, Devise devise,
+    /** Fournisseur choisi parmi les fiches enregistrées (pas de saisie libre). */
+    public record AchatRequest(@NotNull Long fournisseurId, Devise devise,
                                @NotEmpty @Valid List<LigneAchat> lignes,
                                @DecimalMin("0.00") BigDecimal fraisApproche,
                                @Size(max = 1000) String description,
@@ -59,6 +61,8 @@ public class AchatStockService {
     @Transactional
     public AchatResponse demander(AchatRequest r) {
         Devise devise = r.devise() == null ? Devise.USD : r.devise();
+        com.mbsc.finapp.domain.Fournisseur fournisseur = fournisseurs.findById(r.fournisseurId())
+            .orElseThrow(() -> RessourceIntrouvableException.of("Fournisseur", r.fournisseurId()));
         Set<Long> vus = new HashSet<>();
         List<LigneNoteFraisRequest> lignes = new ArrayList<>();
         List<String> noms = new ArrayList<>();
@@ -88,10 +92,14 @@ public class AchatStockService {
         String objet = "Achat de marchandises — " + String.join(", ", noms);
         if (objet.length() > 200) objet = objet.substring(0, 197) + "...";
         NoteFraisDetailResponse note = notesFrais.creerEtSoumettreAchatInterne(new NoteFraisRequest(objet,
-                r.fournisseur().trim(), StringUtils.hasText(r.description()) ? r.description().trim() : null, devise,
+                fournisseur.getNom(), StringUtils.hasText(r.description()) ? r.description().trim() : null, devise,
                 SensTransaction.DECAISSEMENT, lignes,
                 StringUtils.hasText(r.justificationBudget()) ? r.justificationBudget().trim() : null, null),
             "Demande d'achat de la logistique", "Demande d'achat de marchandises (logistique)");
+        // Le comptable est prévenu de la demande de la logistique : il la voit et peut l'annuler ; le DFIN la vérifie.
+        notifications.notifierRole(com.mbsc.finapp.domain.enums.RoleType.COMPTABLE,
+            com.mbsc.finapp.domain.enums.TypeNotification.NOTE_SOUMISE, "Demande d'achat de la logistique",
+            note.reference() + " — " + objet + " (" + fournisseur.getNom() + ")", "/notes-frais/" + note.id(), null);
         AuditService.detailler("Demande d'achat de marchandises : note " + note.reference() + " (" + note.montant().toPlainString()
             + " " + note.devise() + ") soumise au DFIN.");
         return new AchatResponse(note.id(), note.reference(), note.statut().name(), note.montant(), note.devise().name());

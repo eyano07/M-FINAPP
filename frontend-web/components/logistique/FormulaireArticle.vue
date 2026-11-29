@@ -29,6 +29,7 @@ export interface ArticleCatalogue {
   actif: boolean
   fournisseurId?: number | null
   fournisseurNom?: string | null
+  entrepotId?: number | null
 }
 
 const props = defineProps<{ type: TypeArticleCatalogue; tauxChange: number }>()
@@ -49,6 +50,18 @@ async function chargerFournisseurs() {
   } catch {
     fournisseurs.value = []
   }
+}
+
+// Entrepôt de l'article (29/11/2026) : la demande d'achat ne propose que les articles de l'entrepôt choisi.
+interface EntrepotOption { id: number, code: string, nom: string, actif: boolean }
+const entrepots = ref<EntrepotOption[]>([])
+async function chargerEntrepots() {
+  try {
+    entrepots.value = (await api<EntrepotOption[]>('/logistique/entrepots')).filter(e => e.actif)
+  } catch {
+    entrepots.value = []
+  }
+  if (!editId.value && !form.entrepotId && entrepots.value.length) form.entrepotId = entrepots.value[0].id
 }
 
 const NOMS: Record<TypeArticleCatalogue, { nouveau: string; modifier: string; icone: string }> = {
@@ -76,6 +89,7 @@ const form = reactive({
   stockMin: 0,
   actif: true,
   fournisseurId: null as number | null,
+  entrepotId: null as number | null,
 })
 
 function ouvrir(a?: ArticleCatalogue) {
@@ -97,9 +111,11 @@ function ouvrir(a?: ArticleCatalogue) {
     stockMin: a?.stockMin ?? 0,
     actif: a?.actif ?? true,
     fournisseurId: a?.fournisseurId ?? null,
+    entrepotId: a?.entrepotId ?? null,
   })
   dialog.value = true
   void chargerFournisseurs()
+  if (!estService.value) void chargerEntrepots()
 }
 defineExpose({ ouvrir })
 
@@ -120,6 +136,7 @@ async function enregistrer() {
       libelle: form.libelle,
       uniteMesure: form.uniteMesure,
       fournisseurId: form.fournisseurId,
+      entrepotId: estService.value ? null : form.entrepotId,
       type: props.type,
       // Article à vendre et service : comptes attribués par le serveur (gardés en modification).
       compteStockNumero: estConsommable.value ? form.compteStockNumero : null,
@@ -187,6 +204,9 @@ const fc = (usd: number | null) => new Intl.NumberFormat('fr-FR').format(Math.ro
         <v-text-field v-model="form.libelle" label="Libellé *" variant="outlined" density="comfortable" class="mb-3" />
         <v-text-field v-model="form.uniteMesure" :label="estService ? 'Unité (heure, forfait, jour…)' : 'Unité de mesure'"
           variant="outlined" density="comfortable" class="mb-3" />
+        <v-select v-if="!estService" v-model="form.entrepotId" :items="entrepots" item-value="id"
+          :item-title="(e: EntrepotOption) => `${e.code} — ${e.nom}`" label="Entrepôt" prepend-inner-icon="mdi-warehouse"
+          hint="Entrepôt où l'article est stocké" persistent-hint variant="outlined" density="comfortable" class="mb-3" />
         <v-autocomplete v-model="form.fournisseurId" :items="fournisseurs" item-value="id"
           :item-title="(f: FournisseurOption) => f.code ? `${f.nom} (${f.code})` : f.nom"
           label="Fournisseur (facultatif)" prepend-inner-icon="mdi-truck-outline" clearable

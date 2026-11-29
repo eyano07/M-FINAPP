@@ -50,6 +50,7 @@ public class BanqueService {
 
     private final TransactionBancaireRepository transactionRepository;
     private final NoteFraisRepository noteRepository;
+    private final NotificationService notificationService;
     private final PieceComptableRepository pieceRepository;
     private final EcritureComptableService comptabilite;
     private final ConversionDeviseService conversionDevise;
@@ -226,6 +227,9 @@ public class BanqueService {
 
         log.info("Note {} payee par banque {} par {} [recu={}]",
             note.getReference(), banque.getNom(), operateur.getEmail(), saved.getNumeroRecu());
+        // Le créateur de la note est prévenu du paiement, comme à la caisse.
+        notificationService.notifierUtilisateur(note.getCreateur(), com.mbsc.finapp.domain.enums.TypeNotification.NOTE_PAYEE,
+            "Note payée", note.getReference() + " — reçu " + saved.getNumeroRecu(), "/notes-frais/" + note.getId(), note);
         return TransactionBancaireResponse.from(saved);
     }
 
