@@ -59,7 +59,9 @@ public class ProjetService {
     public record Article(Long id, Long projetId, String designation, String unite, BigDecimal quantitePrevue,
                           BigDecimal prixEstimeUsd, String nature, String compteParent, Long compteId, String compteNumero,
                           String compteLibelle, BigDecimal entrees, BigDecimal sorties, BigDecimal solde, BigDecimal valeurUsd,
-                          BigDecimal payeUsd, boolean amortissable) {
+                          BigDecimal payeUsd, boolean amortissable,
+                          /** Devise du prix saisi (USD ou CDF) et prix tel que saisi (V172). */
+                          String devisePrix, BigDecimal prixSaisi) {
         /** Acquisition (bien durable) : pas de sortie ; elle revient au stock des projets à la fin du projet. */
         public boolean estAcquisition() {
             return "ACQUISITION".equals(nature);
@@ -96,8 +98,11 @@ public class ProjetService {
 
     public record BesoinRequest(@NotBlank @Size(max = 200) String designation, @Size(max = 30) String unite,
                                 @NotNull @DecimalMin("0.001") BigDecimal quantite,
+                                /** Prix unitaire estimé, dans la devise {@code devise} (USD par défaut). */
                                 @NotNull @DecimalMin("0.00") BigDecimal prixEstimeUsd,
-                                @NotNull @Pattern(regexp = "ACHAT|ACQUISITION") String nature) { }
+                                @NotNull @Pattern(regexp = "ACHAT|ACQUISITION") String nature,
+                                /** USD ou CDF (prix saisi en francs, converti en dollars au taux du jour). */
+                                @Pattern(regexp = "USD|CDF") String devise) { }
 
     public record BesoinsRequest(@NotNull @Valid List<BesoinRequest> besoins) { }
 
@@ -150,7 +155,8 @@ public class ProjetService {
         rs.getString("designation"), rs.getString("unite"), rs.getBigDecimal("quantite_prevue"), rs.getBigDecimal("prix_estime_usd"),
         rs.getString("nature"), rs.getString("compte_parent"), (Long) rs.getObject("compte_id"), rs.getString("compte_numero"),
         rs.getString("compte_libelle"), rs.getBigDecimal("entrees"), rs.getBigDecimal("sorties"), rs.getBigDecimal("solde"),
-        rs.getBigDecimal("valeur"), rs.getBigDecimal("paye"), rs.getBoolean("amortissable"));
+        rs.getBigDecimal("valeur"), rs.getBigDecimal("paye"), rs.getBoolean("amortissable"),
+        rs.getString("devise_prix"), rs.getBigDecimal("prix_saisi"));
 
     // ---------------------------------------------------------------------
     // Lecture
@@ -241,13 +247,26 @@ public class ProjetService {
         exigerModifiable(p);
         jdbc.update("delete from projet_articles where projet_id = ?", id);
         int ordre = 0;
+        BigDecimal taux = null;
         for (BesoinRequest b : r.besoins()) {
+            // Prix saisi en francs : converti en dollars au taux du jour (le budget du projet est en dollars).
+            boolean enFrancs = "CDF".equals(b.devise());
+            BigDecimal prixSaisi = b.prixEstimeUsd().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal prixUsd = prixSaisi;
+            if (enFrancs) {
+                if (taux == null) taux = conversion.tauxCourant();
+                if (taux == null || taux.signum() <= 0) {
+                    throw new IllegalArgumentException("Aucun taux de change du jour : impossible de convertir un prix en francs.");
+                }
+                prixUsd = prixSaisi.divide(taux, 2, RoundingMode.HALF_UP);
+            }
             jdbc.update("""
-                insert into projet_articles (projet_id, designation, unite, quantite_prevue, prix_estime_usd, nature, compte_parent, ordre)
-                values (?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, b.designation().trim(), vide(b.unite()), b.quantite(), b.prixEstimeUsd().setScale(2, RoundingMode.HALF_UP),
+                insert into projet_articles (projet_id, designation, unite, quantite_prevue, prix_estime_usd, nature, compte_parent, ordre,
+                                             devise_prix, prix_saisi)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, id, b.designation().trim(), vide(b.unite()), b.quantite(), prixUsd,
                 b.nature(), "ACHAT".equals(b.nature()) ? ComptesProjetService.PARENT_ACHAT : ComptesProjetService.PARENT_ACQUISITION,
-                ordre++);
+                ordre++, enFrancs ? "CDF" : "USD", prixSaisi);
         }
         return consulter(id);
     }

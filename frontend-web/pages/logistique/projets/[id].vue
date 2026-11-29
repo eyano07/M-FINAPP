@@ -13,6 +13,7 @@ interface Projet {
 }
 interface Article {
   id: number, designation: string, unite: string | null, quantitePrevue: number, prixEstimeUsd: number, nature: 'ACHAT' | 'ACQUISITION',
+  devisePrix?: 'USD' | 'CDF', prixSaisi?: number | null,
   compteNumero: string | null, compteLibelle: string | null, entrees: number, sorties: number, solde: number, valeurUsd: number, payeUsd: number,
   /** Acquisition amortie (fiche d'immobilisation amortissable) : elle ne revient pas au stock des projets. */
   amortissable: boolean
@@ -46,11 +47,13 @@ const modifiable = computed(() => ['BROUILLON', 'RETOURNE'].includes(detail.valu
 async function charger() {
   erreur.value = ''
   try {
-    const [d, l] = await Promise.all([api<Detail>(`/logistique/projets/${id.value}`), api<Projet[]>('/logistique/projets')])
+    const [d, l, t] = await Promise.all([api<Detail>(`/logistique/projets/${id.value}`), api<Projet[]>('/logistique/projets'),
+      api<{ taux: number }>('/admin/taux-change').catch(() => ({ taux: 0 }))])
     detail.value = d
     tous.value = l
+    tauxDuJour.value = Number(t.taux) || 0
     besoins.value = d.articles.map(a => ({ designation: a.designation, unite: a.unite || '', quantite: Number(a.quantitePrevue),
-      prixEstimeUsd: Number(a.prixEstimeUsd), nature: a.nature }))
+      enFc: a.devisePrix === 'CDF', prix: Number(a.devisePrix === 'CDF' && a.prixSaisi != null ? a.prixSaisi : a.prixEstimeUsd), nature: a.nature }))
     if (!besoins.value.length && modifiable.value) { onglet.value = 'besoins'; ajouterBesoin() }
   } catch (e) {
     erreur.value = messageErreurApi(e, 'Projet introuvable.')
@@ -59,18 +62,25 @@ async function charger() {
 onMounted(() => { charger(); parametresStore.charger() })
 
 // ── Besoins ──────────────────────────────────────────────────────────────
-interface Besoin { designation: string, unite: string, quantite: number | null, prixEstimeUsd: number | null, nature: 'ACHAT' | 'ACQUISITION' }
+// Prix saisi en dollars ou, case « FC » cochée, en francs : le total est toujours en dollars, au taux du jour.
+interface Besoin { designation: string, unite: string, quantite: number | null, prix: number | null, enFc: boolean, nature: 'ACHAT' | 'ACQUISITION' }
 const besoins = ref<Besoin[]>([])
-function ajouterBesoin() { besoins.value.push({ designation: '', unite: '', quantite: 1, prixEstimeUsd: 0, nature: 'ACHAT' }) }
-const totalBesoins = computed(() => besoins.value.reduce((t, b) => t + (Number(b.quantite) || 0) * (Number(b.prixEstimeUsd) || 0), 0))
-const besoinsValides = computed(() => besoins.value.every(b => b.designation.trim() && Number(b.quantite) > 0 && Number(b.prixEstimeUsd) >= 0))
+const tauxDuJour = ref(0)
+function ajouterBesoin() { besoins.value.push({ designation: '', unite: '', quantite: 1, prix: 0, enFc: false, nature: 'ACHAT' }) }
+/** Prix unitaire en dollars (francs convertis au taux du jour). */
+const prixUsd = (b: Besoin) => (b.enFc ? (tauxDuJour.value > 0 ? (Number(b.prix) || 0) / tauxDuJour.value : 0) : Number(b.prix) || 0)
+const totalLigne = (b: Besoin) => (Number(b.quantite) || 0) * prixUsd(b)
+const totalBesoins = computed(() => besoins.value.reduce((t, b) => t + totalLigne(b), 0))
+const fcSansTaux = computed(() => besoins.value.some(b => b.enFc) && tauxDuJour.value <= 0)
+const besoinsValides = computed(() => !fcSansTaux.value && besoins.value.every(b => b.designation.trim() && Number(b.quantite) > 0 && Number(b.prix) >= 0))
 
 async function enregistrerBesoins(puisEnvoyer = false) {
   occupe.value = true
   erreur.value = ''
   try {
     await api(`/logistique/projets/${id.value}/besoins`, { method: 'PUT', body: { besoins: besoins.value.map(b => ({
-      designation: b.designation.trim(), unite: b.unite.trim() || null, quantite: Number(b.quantite), prixEstimeUsd: Number(b.prixEstimeUsd), nature: b.nature })) } })
+      designation: b.designation.trim(), unite: b.unite.trim() || null, quantite: Number(b.quantite), prixEstimeUsd: Number(b.prix),
+      devise: b.enFc ? 'CDF' : 'USD', nature: b.nature })) } })
     if (puisEnvoyer) {
       await api(`/logistique/projets/${id.value}/envoyer`, { method: 'POST' })
       succes.value = 'Projet envoyé au comptable, qui va créer son budget.'
@@ -239,15 +249,17 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
     <v-card v-show="onglet === 'besoins'" class="classroom-card mb-4 bloc">
       <div class="pa-4 pb-2 bloc-titre">Liste des besoins</div>
       <v-table density="compact">
-        <thead><tr><th>Désignation</th><th>Nature</th><th>Unité</th><th class="text-end">Quantité</th><th class="text-end">Prix estimé (USD)</th><th class="text-end">Total</th><th v-if="modifiable && peutEcrire" /></tr></thead>
+        <thead><tr><th>Désignation</th><th>Nature</th><th>Unité</th><th class="text-end">Quantité</th><th class="text-end">Prix estimé</th><th class="text-center">FC</th><th class="text-end">Total (USD)</th><th v-if="modifiable && peutEcrire" /></tr></thead>
         <tbody v-if="modifiable && peutEcrire">
           <tr v-for="(b, i) in besoins" :key="i">
             <td><v-text-field v-model="b.designation" density="compact" variant="outlined" hide-details placeholder="ex. Ciment 50 kg" /></td>
             <td style="width: 170px"><v-select v-model="b.nature" :items="[{ title: 'Achat divers', value: 'ACHAT' }, { title: 'Acquisition', value: 'ACQUISITION' }]" density="compact" variant="outlined" hide-details /></td>
             <td style="width: 110px"><v-text-field v-model="b.unite" density="compact" variant="outlined" hide-details placeholder="sac" /></td>
             <td style="width: 110px"><v-text-field v-model.number="b.quantite" type="number" density="compact" variant="outlined" hide-details /></td>
-            <td style="width: 140px"><v-text-field v-model.number="b.prixEstimeUsd" type="number" density="compact" variant="outlined" hide-details /></td>
-            <td class="text-end text-no-wrap">{{ fmt((Number(b.quantite) || 0) * (Number(b.prixEstimeUsd) || 0)) }}</td>
+            <td style="width: 150px"><v-text-field v-model.number="b.prix" type="number" density="compact" variant="outlined" hide-details
+              :suffix="b.enFc ? 'FC' : 'USD'" /></td>
+            <td class="text-center" style="width: 60px"><v-checkbox-btn v-model="b.enFc" density="compact" title="Prix saisi en francs (converti en dollars au taux du jour)" /></td>
+            <td class="text-end text-no-wrap">{{ fmt(totalLigne(b)) }}</td>
             <td><v-btn icon="mdi-delete-outline" size="small" variant="text" color="error" @click="besoins.splice(i, 1)" /></td>
           </tr>
         </tbody>
@@ -257,11 +269,13 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
             <td>{{ a.nature === 'ACHAT' ? 'Achat divers' : 'Acquisition' }}</td>
             <td>{{ a.unite || '—' }}</td>
             <td class="text-end">{{ fmtQ(a.quantitePrevue) }}</td>
-            <td class="text-end">{{ fmt(a.prixEstimeUsd) }}</td>
+            <td class="text-end text-no-wrap">{{ a.devisePrix === 'CDF' && a.prixSaisi != null ? `${fmt(a.prixSaisi)} FC` : `${fmt(a.prixEstimeUsd)} USD` }}</td>
+            <td class="text-center">{{ a.devisePrix === 'CDF' ? '✓' : '' }}</td>
             <td class="text-end">{{ fmt(a.quantitePrevue * a.prixEstimeUsd) }}</td>
           </tr>
         </tbody>
-        <tfoot><tr class="font-weight-bold"><td colspan="5">Total estimé</td><td class="text-end">{{ fmt(modifiable ? totalBesoins : detail.projet.prevuUsd) }}</td><td v-if="modifiable && peutEcrire" /></tr></tfoot>
+        <tfoot><tr class="font-weight-bold"><td colspan="6">Total estimé (USD)<span v-if="tauxDuJour > 0" class="text-caption text-medium-emphasis font-weight-regular"> · taux du jour {{ fmt(tauxDuJour) }} FC pour 1 USD</span>
+          <span v-if="fcSansTaux" class="text-caption text-error font-weight-regular"> · aucun taux du jour : impossible de convertir les prix en FC</span></td><td class="text-end">{{ fmt(modifiable ? totalBesoins : detail.projet.prevuUsd) }}</td><td v-if="modifiable && peutEcrire" /></tr></tfoot>
       </v-table>
       <div v-if="modifiable && peutEcrire" class="pa-4 d-flex flex-wrap ga-2 no-print">
         <v-btn variant="tonal" prepend-icon="mdi-plus" @click="ajouterBesoin">Ajouter un besoin</v-btn>
