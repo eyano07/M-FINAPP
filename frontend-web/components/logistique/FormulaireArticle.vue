@@ -88,8 +88,8 @@ function ouvrir(a?: ArticleCatalogue) {
 defineExpose({ ouvrir })
 
 async function enregistrer() {
-  if (!form.code.trim() || !form.libelle.trim()) {
-    erreur.value = 'Code et libellé sont obligatoires.'
+  if (!form.libelle.trim()) {
+    erreur.value = 'Le libellé est obligatoire.'
     return
   }
   saving.value = true
@@ -99,16 +99,18 @@ async function enregistrer() {
     // Les prix sont saisis en USD et stockés en FC — un choix indépendant de la devise de base du grand livre
     // (article.prixVente n'est jamais touché par ConversionDeviseService), géré côté client de bout en bout.
     const body = {
-      code: form.code,
+      // Code généré par le serveur à la création (ART-0001, SRV-0001, CSM-0001) ; inchangé en modification.
+      code: editId.value ? form.code : null,
       libelle: form.libelle,
       uniteMesure: form.uniteMesure,
       type: props.type,
-      compteStockNumero: estService.value ? null : form.compteStockNumero,
-      compteChargeNumero: estService.value ? null : form.compteChargeNumero,
-      compteAchatNumero: estService.value ? null : form.compteAchatNumero,
+      // Article à vendre et service : comptes attribués par le serveur (gardés en modification).
+      compteStockNumero: estConsommable.value ? form.compteStockNumero : null,
+      compteChargeNumero: estConsommable.value ? form.compteChargeNumero : null,
+      compteAchatNumero: estConsommable.value ? form.compteAchatNumero : null,
       minerais: estMarchandise.value ? form.minerais : false,
       // Un consommable ne se vend pas : ni prix de vente, ni compte de produit.
-      compteProduitNumero: estConsommable.value ? null : form.compteProduitNumero,
+      compteProduitNumero: null,
       prixVente: estConsommable.value || form.prixVenteUSD == null ? null : form.prixVenteUSD * taux,
       // Un minerais n'a pas de prix d'achat au niveau de l'article : il se saisit chargement par chargement à la
       // réception du camion. Un service n'en a pas non plus.
@@ -161,7 +163,10 @@ const fc = (usd: number | null) => new Intl.NumberFormat('fr-FR').format(Math.ro
           <v-switch v-model="form.minerais" color="primary" density="compact" hide-details inset />
         </div>
 
-        <v-text-field v-model="form.code" label="Code *" variant="outlined" density="comfortable" class="mb-3" />
+        <v-text-field :model-value="editId ? form.code : ''" label="Code" readonly prepend-inner-icon="mdi-auto-fix"
+          :placeholder="editId ? '' : 'Généré automatiquement à l’enregistrement'"
+          :hint="editId ? 'Code attribué à la création' : `Généré automatiquement (${estService ? 'SRV' : estConsommable ? 'CSM' : 'ART'}-0001, -0002…)`"
+          persistent-hint variant="outlined" density="comfortable" class="mb-3" />
         <v-text-field v-model="form.libelle" label="Libellé *" variant="outlined" density="comfortable" class="mb-3" />
         <v-text-field v-model="form.uniteMesure" :label="estService ? 'Unité (heure, forfait, jour…)' : 'Unité de mesure'"
           variant="outlined" density="comfortable" class="mb-3" />
@@ -194,11 +199,7 @@ const fc = (usd: number | null) => new Intl.NumberFormat('fr-FR').format(Math.ro
             persistent-hint
             class="mb-3"
           />
-          <ComptabiliteSelecteurCompte
-            v-model="form.compteProduitNumero"
-            :label="estService ? 'Compte de produit (ex. 7061)' : 'Compte de produit (ex. 7011)'"
-            class="mb-1"
-          />
+          <!-- Compte de produit attribué automatiquement (7011 pour un article, 7061 pour un service). -->
           <v-switch v-model="form.soumisTva" label="Soumis à la TVA" color="primary" density="compact" class="mb-2" />
         </template>
 
@@ -210,22 +211,21 @@ const fc = (usd: number | null) => new Intl.NumberFormat('fr-FR').format(Math.ro
             <NuxtLink to="/logistique/stock" class="text-primary">État du stock</NuxtLink>,
             une fois {{ estConsommable ? 'le consommable créé' : "l'article créé" }}.
           </v-alert>
-          <ComptabiliteSelecteurCompte v-model="form.compteStockNumero"
-            :label="estConsommable ? 'Compte de stock (ex. 331)' : 'Compte de stock (ex. 3111)'" class="mb-3" />
-          <!-- 6031 et non 6012 : V23 a réaffecté 6012 en « Achats de marchandises hors Région ». -->
-          <ComptabiliteSelecteurCompte v-model="form.compteChargeNumero"
-            :label="estConsommable ? 'Compte de charge (ex. 6033)' : 'Compte de charge (ex. 6031)'" class="mb-3" />
-          <ComptabiliteSelecteurCompte v-model="form.compteAchatNumero"
-            :label="estConsommable ? 'Compte d\'achat (ex. 6041)' : 'Compte d\'achat (ex. 6011)'" class="mb-1" />
-          <p class="text-caption text-medium-emphasis mb-3">
-            Débité au règlement d'une note de frais d'achat de {{ estConsommable ? 'ce consommable' : 'cette marchandise' }}
-            (voir « Note de frais »).
-          </p>
+          <template v-if="estConsommable">
+            <ComptabiliteSelecteurCompte v-model="form.compteStockNumero" label="Compte de stock (ex. 331)" class="mb-3" />
+            <ComptabiliteSelecteurCompte v-model="form.compteChargeNumero" label="Compte de charge (ex. 6033)" class="mb-3" />
+            <ComptabiliteSelecteurCompte v-model="form.compteAchatNumero" label="Compte d'achat (ex. 6041)" class="mb-3" />
+          </template>
           <v-text-field v-model.number="form.stockMin" label="Stock minimum" type="number" variant="outlined" density="comfortable" class="mb-3" />
         </template>
         <v-alert v-else type="info" variant="tonal" density="compact" class="mb-3">
           Un service n'est pas stocké : ni entrepôt, ni coût des ventes.
         </v-alert>
+        <p v-if="!estConsommable" class="text-caption text-medium-emphasis mb-3">
+          <v-icon icon="mdi-auto-fix" size="14" class="mr-1" />Comptes attribués automatiquement :
+          <template v-if="estService">vente 7061.</template>
+          <template v-else>stock 3111, variation de stock 6031, achat 6011, vente 7011.</template>
+        </p>
 
         <v-switch v-model="form.actif" label="Actif" color="primary" hide-details />
       </v-card-text>
