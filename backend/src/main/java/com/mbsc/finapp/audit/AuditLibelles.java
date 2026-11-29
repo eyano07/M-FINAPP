@@ -156,6 +156,7 @@ public final class AuditLibelles {
         r("PUT", "/comptabilite/cloture/auto-validation", "Dérogation à la validation des pièces par une autre personne");
         r("POST", "/comptabilite/regularisations", "Régularisation de fin d'exercice (CCA, PCA, FNP, FAE)");
         r("POST", "/comptabilite/regularisations/{}/annuler", "Annulation d'une régularisation de fin d'exercice");
+        r("POST", "/logistique/achats", "Demande d'achat de marchandises (note de frais soumise au DFIN)");
         r("POST", "/logistique/inventaires", "Ouverture d'un inventaire physique des stocks");
         r("PUT", "/logistique/inventaires/{}/lignes/{}", "Comptage d'un article d'inventaire");
         r("POST", "/logistique/inventaires/{}/articles/{}", "Ajout d'un article à un inventaire");

@@ -27,6 +27,8 @@ export interface ArticleCatalogue {
   soumisTva: boolean
   stockMin: number
   actif: boolean
+  fournisseurId?: number | null
+  fournisseurNom?: string | null
 }
 
 const props = defineProps<{ type: TypeArticleCatalogue; tauxChange: number }>()
@@ -37,6 +39,17 @@ const dialog = ref(false)
 const saving = ref(false)
 const erreur = ref('')
 const editId = ref<number | null>(null)
+
+// Fournisseur habituel (facultatif), chargé à l'ouverture du formulaire.
+interface FournisseurOption { id: number, code: string | null, nom: string }
+const fournisseurs = ref<FournisseurOption[]>([])
+async function chargerFournisseurs() {
+  try {
+    fournisseurs.value = await api<FournisseurOption[]>('/fournisseurs')
+  } catch {
+    fournisseurs.value = []
+  }
+}
 
 const NOMS: Record<TypeArticleCatalogue, { nouveau: string; modifier: string; icone: string }> = {
   MARCHANDISE: { nouveau: 'Nouvel article à vendre', modifier: "Modifier l'article", icone: 'mdi-package-variant-closed' },
@@ -62,6 +75,7 @@ const form = reactive({
   soumisTva: true,
   stockMin: 0,
   actif: true,
+  fournisseurId: null as number | null,
 })
 
 function ouvrir(a?: ArticleCatalogue) {
@@ -82,8 +96,10 @@ function ouvrir(a?: ArticleCatalogue) {
     soumisTva: a?.soumisTva ?? true,
     stockMin: a?.stockMin ?? 0,
     actif: a?.actif ?? true,
+    fournisseurId: a?.fournisseurId ?? null,
   })
   dialog.value = true
+  void chargerFournisseurs()
 }
 defineExpose({ ouvrir })
 
@@ -103,6 +119,7 @@ async function enregistrer() {
       code: editId.value ? form.code : null,
       libelle: form.libelle,
       uniteMesure: form.uniteMesure,
+      fournisseurId: form.fournisseurId,
       type: props.type,
       // Article à vendre et service : comptes attribués par le serveur (gardés en modification).
       compteStockNumero: estConsommable.value ? form.compteStockNumero : null,
@@ -169,6 +186,11 @@ const fc = (usd: number | null) => new Intl.NumberFormat('fr-FR').format(Math.ro
           persistent-hint variant="outlined" density="comfortable" class="mb-3" />
         <v-text-field v-model="form.libelle" label="Libellé *" variant="outlined" density="comfortable" class="mb-3" />
         <v-text-field v-model="form.uniteMesure" :label="estService ? 'Unité (heure, forfait, jour…)' : 'Unité de mesure'"
+          variant="outlined" density="comfortable" class="mb-3" />
+        <v-autocomplete v-model="form.fournisseurId" :items="fournisseurs" item-value="id"
+          :item-title="(f: FournisseurOption) => f.code ? `${f.nom} (${f.code})` : f.nom"
+          label="Fournisseur (facultatif)" prepend-inner-icon="mdi-truck-outline" clearable
+          no-data-text="Aucun fournisseur : créez-le depuis Fournisseurs"
           variant="outlined" density="comfortable" class="mb-3" />
 
         <!-- Achat (facultatif) : masqué pour un minerais (prix saisi au chargement) et pour un service. -->

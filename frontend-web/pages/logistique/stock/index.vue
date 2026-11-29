@@ -95,91 +95,128 @@ function fmt(v: number) {
   return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(v)
 }
 
-// ── Ajouter du stock : entrée directe, sans passer par la page Mouvements ──
-// L'article n'a plus d'entrepôt d'affectation propre (retiré de sa fiche) :
-// c'est ici, au moment d'ajouter une quantité, que l'entrepôt se choisit.
+// ── Ajouter du stock = demande d'achat (29/11/2026) ──────────────────────
+// Comme la demande d'achat de boissons : plus d'entrée directe ni de compte de contrepartie. La demande crée une note de
+// frais d'achat (une ligne par article, au prix unitaire × quantité, avec son entrepôt), plus le transport et la
+// manutention s'il y en a, soumise au DFIN. Le stock n'augmente qu'au paiement de la note par la caisse.
+interface ArticleAchat extends Article { prixAchat?: number | null, uniteMesure?: string | null, fournisseurNom?: string | null, actif?: boolean }
+interface LignePanier { articleId: number, libelle: string, unite: string | null, entrepotId: number, entrepotNom: string, quantite: number, prixUnitaire: number }
 const dialog = ref(false)
 const saving = ref(false)
 const erreurDialog = ref('')
-const articles = ref<Article[]>([])
+const succes = ref('')
+const articles = ref<ArticleAchat[]>([])
 const entrepots = ref<Entrepot[]>([])
+const fournisseurs = ref<{ id: number, nom: string }[]>([])
+const tauxChange = ref(0)
 const chargementRef = ref(false)
+const panier = ref<LignePanier[]>([])
 
 const form = reactive({
+  fournisseur: '' as string | null,
+  devise: 'USD' as 'USD' | 'CDF',
   articleId: null as number | null,
   entrepotId: null as number | null,
   quantite: null as number | null,
-  coutUnitaire: null as number | null,
-  compteContrepartieNumero: '' as string | null,
-  dateMouvement: new Date().toISOString().slice(0, 10),
-  libelle: '',
+  prixUnitaire: null as number | null,
+  fraisApproche: null as number | null,
+  description: '',
 })
 
 const articlesOptions = computed(() =>
-  articles.value.filter(a => a.type === 'MARCHANDISE').map(a => ({ title: `${a.code} — ${a.libelle}`, value: a.id })))
-const entrepotsOptions = computed(() =>
-  entrepots.value.filter(e => e.actif).map(e => ({ title: `${e.code} — ${e.nom}`, value: e.id })))
+  articles.value.filter(a => a.type === 'MARCHANDISE' && a.actif !== false).map(a => ({ title: `${a.code} — ${a.libelle}`, value: a.id })))
+const entrepotsActifs = computed(() => entrepots.value.filter(e => e.actif))
+const entrepotsOptions = computed(() => entrepotsActifs.value.map(e => ({ title: `${e.code} — ${e.nom}`, value: e.id })))
+const totalArticles = computed(() => panier.value.reduce((t, l) => t + l.quantite * l.prixUnitaire, 0))
+const totalDemande = computed(() => totalArticles.value + (Number(form.fraisApproche) || 0))
+const fmtDevise = (v: number) => `${fmt(v)} ${form.devise === 'USD' ? 'USD' : 'FC'}`
 
 async function ouvrirAjout() {
-  Object.assign(form, {
-    articleId: null, entrepotId: null, quantite: null, coutUnitaire: null,
-    compteContrepartieNumero: '', dateMouvement: new Date().toISOString().slice(0, 10), libelle: '',
-  })
+  Object.assign(form, { fournisseur: '', devise: 'USD', articleId: null, entrepotId: null, quantite: null, prixUnitaire: null,
+    fraisApproche: null, description: '' })
+  panier.value = []
   erreurDialog.value = ''
   dialog.value = true
-  if (articles.value.length === 0 || entrepots.value.length === 0) {
-    chargementRef.value = true
-    try {
-      const [arts, ents] = await Promise.all([
-        api<Article[]>('/logistique/articles'),
-        api<Entrepot[]>('/logistique/entrepots'),
-      ])
-      articles.value = arts
-      entrepots.value = ents
-    } catch (e: any) {
-      erreurDialog.value = e?.data?.message || 'Impossible de charger articles et entrepôts.'
-    } finally {
-      chargementRef.value = false
-    }
+  chargementRef.value = true
+  try {
+    const [arts, ents, fours, taux] = await Promise.all([
+      api<ArticleAchat[]>('/logistique/articles'),
+      api<Entrepot[]>('/logistique/entrepots'),
+      api<{ id: number, nom: string }[]>('/fournisseurs').catch(() => []),
+      api<{ taux: number }>('/admin/taux-change').catch(() => ({ taux: 0 })),
+    ])
+    articles.value = arts
+    entrepots.value = ents
+    fournisseurs.value = fours
+    tauxChange.value = Number(taux.taux) || 0
+    form.entrepotId = entrepotsActifs.value[0]?.id ?? null
+  } catch (e: any) {
+    erreurDialog.value = e?.data?.message || 'Impossible de charger articles et entrepôts.'
+  } finally {
+    chargementRef.value = false
   }
 }
 
-async function confirmerAjout() {
-  if (!form.articleId || !form.entrepotId || !form.quantite || form.quantite <= 0) {
-    erreurDialog.value = 'Article, entrepôt et quantité (positive) sont obligatoires.'
+// Article choisi : prix d'achat connu (enregistré en francs) proposé dans la devise de la demande, et son fournisseur
+// habituel proposé si aucun n'est encore saisi.
+watch(() => form.articleId, (id) => {
+  const a = articles.value.find(x => x.id === id)
+  if (!a) return
+  if (a.prixAchat && tauxChange.value > 0) {
+    form.prixUnitaire = Math.round((form.devise === 'USD' ? a.prixAchat / tauxChange.value : a.prixAchat) * 100) / 100
+  }
+  if (!form.fournisseur && a.fournisseurNom) form.fournisseur = a.fournisseurNom
+})
+
+const ligneEnCours = computed(() => !!form.articleId || !!form.quantite)
+function ajouterLigne() {
+  erreurDialog.value = ''
+  const a = articles.value.find(x => x.id === form.articleId)
+  const e = entrepots.value.find(x => x.id === form.entrepotId)
+  if (!a || !e || !form.quantite || form.quantite <= 0 || !form.prixUnitaire || form.prixUnitaire <= 0) {
+    erreurDialog.value = 'Article, entrepôt, quantité et prix unitaire (positifs) sont obligatoires.'
     return
   }
-  if (!form.compteContrepartieNumero) {
-    erreurDialog.value = "Une entrée de stock nécessite un compte de contrepartie (ex. fournisseur, caisse, capital)."
+  if (panier.value.some(l => l.articleId === a.id && l.entrepotId === e.id)) {
+    erreurDialog.value = `« ${a.libelle} » est déjà dans la demande pour cet entrepôt : retirez la ligne pour la modifier.`
+    return
+  }
+  panier.value.push({ articleId: a.id, libelle: a.libelle, unite: a.uniteMesure ?? null, entrepotId: e.id, entrepotNom: e.nom,
+    quantite: Number(form.quantite), prixUnitaire: Number(form.prixUnitaire) })
+  Object.assign(form, { articleId: null, quantite: null, prixUnitaire: null })
+}
+
+async function envoyerDemande() {
+  erreurDialog.value = ''
+  if (ligneEnCours.value) {
+    erreurDialog.value = "Une ligne est en cours de saisie : cliquez sur « Ajouter à la demande », ou videz-la."
+    return
+  }
+  if (!panier.value.length) {
+    erreurDialog.value = 'Ajoutez au moins un article à la demande.'
+    return
+  }
+  if (!form.fournisseur || !String(form.fournisseur).trim()) {
+    erreurDialog.value = 'Indiquez le fournisseur (bénéficiaire du paiement).'
     return
   }
   saving.value = true
-  erreurDialog.value = ''
   try {
-    const article = articles.value.find(a => a.id === form.articleId)
-    const cree = await api<{ id: number }>('/logistique/mouvements', {
+    const note = await api<{ reference: string, montant: number, devise: string }>('/logistique/achats', {
       method: 'POST',
       body: {
-        type: 'ENTREE',
-        dateMouvement: form.dateMouvement,
-        libelle: form.libelle || `Entrée en stock — ${article?.libelle ?? ''}`,
-        compteContrepartieNumero: form.compteContrepartieNumero,
-        lignes: [{
-          articleId: form.articleId,
-          entrepotCibleId: form.entrepotId,
-          quantite: form.quantite,
-          coutUnitaire: form.coutUnitaire || 0,
-        }],
+        fournisseur: String(form.fournisseur).trim(),
+        devise: form.devise,
+        lignes: panier.value.map(l => ({ articleId: l.articleId, entrepotId: l.entrepotId, quantite: l.quantite, prixUnitaire: l.prixUnitaire })),
+        fraisApproche: form.fraisApproche || null,
+        description: form.description || null,
       },
     })
-    // Comptabilisation immédiate : sans ce second appel, le mouvement reste
-    // en brouillon et la quantité n'apparaît pas encore dans l'état du stock,
-    // ce qui contredirait le geste "ajouter" attendu ici.
-    await api(`/logistique/mouvements/${cree.id}/valider`, { method: 'POST' })
     dialog.value = false
-    await charger()
+    succes.value = `Demande d'achat ${note.reference} envoyée au DFIN (${fmt(note.montant)} ${note.devise === 'USD' ? 'USD' : 'FC'}). `
+      + 'Le stock augmentera au paiement de la note par la caisse.'
   } catch (e: any) {
-    erreurDialog.value = e?.data?.message || "L'entrée en stock a échoué."
+    erreurDialog.value = messageErreurApi(e, "La demande d'achat n'a pas été envoyée.")
   } finally {
     saving.value = false
   }
@@ -228,6 +265,7 @@ async function confirmerAjout() {
     </div>
 
     <v-alert v-if="erreur" type="error" variant="tonal" class="mb-4 no-print">{{ erreur }}</v-alert>
+    <v-alert v-if="succes" type="success" variant="tonal" class="mb-4 no-print" closable @click:close="succes = ''">{{ succes }}</v-alert>
 
     <v-row class="mb-2">
       <v-col cols="6" md="4">
@@ -272,56 +310,74 @@ async function confirmerAjout() {
       </v-data-table>
     </v-card>
 
-    <!-- ── Ajouter du stock ──────────────────────────────────────── -->
-    <v-dialog v-model="dialog" max-width="520">
-      <v-card class="classroom-card pa-6">
-        <div class="text-h6 font-weight-bold mb-4">Ajouter du stock</div>
+    <!-- ── Ajouter du stock : demande d'achat (note de frais) ─────── -->
+    <v-dialog v-model="dialog" max-width="760" scrollable>
+      <v-card class="classroom-card">
+        <v-card-title class="pt-5 px-6">
+          <div class="text-h6 font-weight-bold">Ajouter du stock — demande d'achat</div>
+          <div class="text-caption text-medium-emphasis text-wrap">
+            Une note de frais d'achat est créée et envoyée au DFIN ; le stock augmente au paiement de la note par la caisse.
+          </div>
+        </v-card-title>
+        <v-card-text class="px-6">
+          <v-alert v-if="erreurDialog" type="error" variant="tonal" density="compact" class="mb-4">{{ erreurDialog }}</v-alert>
 
-        <v-alert v-if="erreurDialog" type="error" variant="tonal" density="compact" class="mb-4">
-          {{ erreurDialog }}
-        </v-alert>
+          <div class="d-flex flex-wrap ga-3 mb-1">
+            <v-combobox v-model="form.fournisseur" :items="fournisseurs.map(f => f.nom)" label="Fournisseur *"
+              prepend-inner-icon="mdi-truck-outline" variant="outlined" density="comfortable" style="min-width: 260px; flex: 1"
+              hint="Bénéficiaire du paiement" persistent-hint />
+            <v-btn-toggle v-model="form.devise" mandatory color="primary" variant="outlined" density="comfortable" rounded="lg" style="height: 48px">
+              <v-btn value="USD">USD</v-btn><v-btn value="CDF">FC</v-btn>
+            </v-btn-toggle>
+          </div>
 
-        <v-select
-          v-model="form.articleId"
-          :items="articlesOptions"
-          :loading="chargementRef"
-          label="Article *"
-          variant="outlined"
-          density="comfortable"
-          class="mb-3"
-        />
-        <v-select
-          v-model="form.entrepotId"
-          :items="entrepotsOptions"
-          :loading="chargementRef"
-          label="Entrepôt *"
-          variant="outlined"
-          density="comfortable"
-          class="mb-3"
-        />
-        <v-row dense>
-          <v-col cols="12" sm="6">
-            <v-text-field v-model.number="form.quantite" type="number" label="Quantité *"
-                          variant="outlined" density="comfortable" />
-          </v-col>
-          <v-col cols="12" sm="6">
-            <v-text-field v-model.number="form.coutUnitaire" type="number" label="Coût unitaire (USD)"
-                          variant="outlined" density="comfortable" />
-          </v-col>
-        </v-row>
-        <ComptabiliteSelecteurCompte v-model="form.compteContrepartieNumero"
-                                     label="Compte de contrepartie (fournisseur, caisse, capital…) *" class="mb-3" />
-        <v-text-field v-model="form.libelle" label="Libellé (optionnel)"
-                      variant="outlined" density="comfortable" class="mb-3" />
-        <v-text-field v-model="form.dateMouvement" type="date" label="Date"
-                      variant="outlined" density="comfortable" class="mb-4" />
+          <p class="sa-section">Articles achetés</p>
+          <div class="sa-ligne">
+            <v-autocomplete v-model="form.articleId" :items="articlesOptions" :loading="chargementRef" label="Article"
+              variant="outlined" density="comfortable" hide-details class="sa-ligne__article" />
+            <v-select v-model="form.entrepotId" :items="entrepotsOptions" label="Entrepôt" variant="outlined" density="comfortable"
+              hide-details class="sa-ligne__entrepot" />
+            <v-text-field v-model.number="form.quantite" type="number" label="Quantité" variant="outlined" density="comfortable"
+              hide-details class="sa-ligne__nombre" />
+            <v-text-field v-model.number="form.prixUnitaire" type="number" :label="`Prix unitaire (${form.devise === 'USD' ? 'USD' : 'FC'})`"
+              variant="outlined" density="comfortable" hide-details class="sa-ligne__nombre" />
+            <v-btn color="primary" variant="tonal" height="48" prepend-icon="mdi-plus" @click="ajouterLigne">Ajouter à la demande</v-btn>
+          </div>
 
-        <div class="d-flex ga-3 justify-end">
+          <v-table v-if="panier.length" density="compact" class="mt-3">
+            <thead><tr><th>Article</th><th>Entrepôt</th><th class="text-end">Quantité</th><th class="text-end">Prix unitaire</th><th class="text-end">Total</th><th /></tr></thead>
+            <tbody>
+              <tr v-for="(l, i) in panier" :key="`${l.articleId}-${l.entrepotId}`">
+                <td>{{ l.libelle }}</td>
+                <td class="text-caption">{{ l.entrepotNom }}</td>
+                <td class="text-end text-no-wrap">{{ fmt(l.quantite) }} {{ l.unite || '' }}</td>
+                <td class="text-end text-no-wrap">{{ fmtDevise(l.prixUnitaire) }}</td>
+                <td class="text-end text-no-wrap font-weight-bold">{{ fmtDevise(l.quantite * l.prixUnitaire) }}</td>
+                <td class="text-end"><v-btn icon="mdi-close" size="x-small" variant="text" color="error" @click="panier.splice(i, 1)" /></td>
+              </tr>
+            </tbody>
+          </v-table>
+          <p v-else class="text-caption text-medium-emphasis mt-2">Choisissez un article, sa quantité et son prix, puis « Ajouter à la demande ». Plusieurs articles peuvent être achetés sur la même note.</p>
+
+          <p class="sa-section">Frais d'achat</p>
+          <v-text-field v-model.number="form.fraisApproche" type="number" :label="`Transport et manutention (${form.devise === 'USD' ? 'USD' : 'FC'})`"
+            prepend-inner-icon="mdi-truck-delivery-outline" variant="outlined" density="comfortable"
+            hint="Facultatif : réparti sur le coût d'entrée en stock des articles" persistent-hint class="mb-3" />
+          <v-textarea v-model="form.description" label="Description (facultatif)" rows="2" variant="outlined" density="comfortable" class="mb-2" />
+
+          <div class="sa-total">
+            <span>Articles : <strong>{{ fmtDevise(totalArticles) }}</strong></span>
+            <span v-if="form.fraisApproche">Transport et manutention : <strong>{{ fmtDevise(Number(form.fraisApproche)) }}</strong></span>
+            <span class="sa-total__general">Total de la demande : <strong>{{ fmtDevise(totalDemande) }}</strong></span>
+          </div>
+        </v-card-text>
+        <v-card-actions class="px-6 pb-5">
+          <v-spacer />
           <v-btn variant="text" @click="dialog = false">Annuler</v-btn>
-          <v-btn color="primary" variant="flat" :loading="saving" @click="confirmerAjout">
-            Ajouter
+          <v-btn color="primary" variant="flat" :loading="saving" :disabled="!panier.length" prepend-icon="mdi-send" @click="envoyerDemande">
+            Envoyer la demande d'achat
           </v-btn>
-        </div>
+        </v-card-actions>
       </v-card>
     </v-dialog>
   </div>
@@ -329,5 +385,12 @@ async function confirmerAjout() {
 
 <style scoped>
 .kpi-label { font-size: 0.72rem; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.5px; }
+.sa-section { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); margin: 18px 0 8px; }
+.sa-ligne { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sa-ligne__article { flex: 2 1 220px; }
+.sa-ligne__entrepot { flex: 1 1 160px; }
+.sa-ligne__nombre { flex: 1 1 110px; }
+.sa-total { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: flex-end; font-size: 0.88rem; margin-top: 6px; }
+.sa-total__general { font-size: 1rem; }
 .kpi-value { font-size: 1.25rem; font-weight: 700; color: var(--ink); margin-top: 4px; }
 </style>

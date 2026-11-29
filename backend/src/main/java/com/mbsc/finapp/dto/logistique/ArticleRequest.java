@@ -50,5 +50,15 @@ public record ArticleRequest(
     Boolean soumisTva,
     @PositiveOrZero BigDecimal stockMin,
     Boolean actif,
-    Boolean sansConsigne
-) {}
+    Boolean sansConsigne,
+    /** Fournisseur habituel (V171), facultatif. */
+    Long fournisseurId
+) {
+    public ArticleRequest(String code, String libelle, String uniteMesure, TypeArticle type, String categorie, String societe,
+                          Long entrepotId, String compteStockNumero, String compteChargeNumero, String compteProduitNumero,
+                          String compteAchatNumero, BigDecimal prixVente, BigDecimal prixAchat, Boolean minerais,
+                          Boolean soumisTva, BigDecimal stockMin, Boolean actif, Boolean sansConsigne) {
+        this(code, libelle, uniteMesure, type, categorie, societe, entrepotId, compteStockNumero, compteChargeNumero,
+            compteProduitNumero, compteAchatNumero, prixVente, prixAchat, minerais, soumisTva, stockMin, actif, sansConsigne, null);
+    }
+}
