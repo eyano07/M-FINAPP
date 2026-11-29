@@ -50,8 +50,8 @@ function ouvrirEdition(e: Entrepot) {
 }
 
 async function enregistrer() {
-  if (!form.code.trim() || !form.nom.trim()) {
-    erreur.value = 'Code et nom sont obligatoires.'
+  if (!form.nom.trim()) {
+    erreur.value = 'Le nom est obligatoire.'
     return
   }
   saving.value = true
@@ -60,7 +60,8 @@ async function enregistrer() {
     if (editId.value) {
       await api(`/logistique/entrepots/${editId.value}`, { method: 'PUT', body: { ...form } })
     } else {
-      await api('/logistique/entrepots', { method: 'POST', body: { ...form } })
+      // Code généré par le serveur (ENT-0001, ENT-0002…).
+      await api('/logistique/entrepots', { method: 'POST', body: { ...form, code: null } })
     }
     dialog.value = false
     await charger()
@@ -113,7 +114,10 @@ async function enregistrer() {
     <v-dialog v-model="dialog" max-width="480">
       <v-card class="pa-6">
         <h2 class="text-h6 mb-4">{{ editId ? 'Modifier' : 'Nouvel' }} entrepôt</h2>
-        <v-text-field v-model="form.code" label="Code" variant="outlined" density="comfortable" class="mb-3" />
+        <v-text-field :model-value="editId ? form.code : ''" label="Code" readonly prepend-inner-icon="mdi-auto-fix"
+          :placeholder="editId ? '' : 'Généré automatiquement à l’enregistrement'"
+          :hint="editId ? 'Code attribué à la création' : 'Généré automatiquement (ENT-0001, -0002…)'" persistent-hint
+          variant="outlined" density="comfortable" class="mb-3" />
         <v-text-field v-model="form.nom" label="Nom" variant="outlined" density="comfortable" class="mb-3" />
         <v-text-field v-model="form.localisation" label="Localisation" variant="outlined" density="comfortable" class="mb-3" />
         <v-switch v-model="form.actif" label="Actif" color="primary" />

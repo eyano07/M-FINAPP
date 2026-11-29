@@ -238,11 +238,12 @@ public class StockService {
     @PreAuthorize("hasAnyRole('LOGISTIQUE', 'ADMIN')")
     @Transactional
     public EntrepotResponse creerEntrepot(EntrepotRequest req) {
-        if (entrepotRepository.existsByCode(req.code())) {
-            throw new IllegalArgumentException("Un entrepôt avec le code " + req.code() + " existe déjà");
+        String code = StringUtils.hasText(req.code()) ? req.code().trim() : prochainCodeEntrepot();
+        if (entrepotRepository.existsByCode(code)) {
+            throw new IllegalArgumentException("Un entrepôt avec le code " + code + " existe déjà");
         }
         Entrepot e = Entrepot.builder()
-            .code(req.code())
+            .code(code)
             .nom(req.nom())
             .localisation(req.localisation())
             .actif(req.actif() == null || req.actif())
@@ -250,15 +251,30 @@ public class StockService {
         return EntrepotResponse.from(entrepotRepository.save(e));
     }
 
+    /** Code d'un nouvel entrepôt (29/11/2026) : ENT- suivi du numéro suivant sur 4 chiffres (ENT-0001, ENT-0002...). */
+    private String prochainCodeEntrepot() {
+        String prefixe = "ENT-";
+        int max = entrepotRepository.codesCommencantPar(prefixe).stream()
+            .map(c -> c.substring(prefixe.length()))
+            .filter(n -> n.matches("\\d{1,9}"))
+            .mapToInt(Integer::parseInt).max().orElse(0);
+        String code;
+        do {
+            code = prefixe + "%04d".formatted(++max);
+        } while (entrepotRepository.existsByCode(code));
+        return code;
+    }
+
     @PreAuthorize("hasAnyRole('LOGISTIQUE', 'ADMIN')")
     @Transactional
     public EntrepotResponse modifierEntrepot(Long id, EntrepotRequest req) {
         Entrepot e = entrepotRepository.findById(id)
             .orElseThrow(() -> RessourceIntrouvableException.of("Entrepot", id));
-        if (!e.getCode().equals(req.code()) && entrepotRepository.existsByCode(req.code())) {
-            throw new IllegalArgumentException("Un entrepôt avec le code " + req.code() + " existe déjà");
+        String code = StringUtils.hasText(req.code()) ? req.code().trim() : e.getCode();   // code inchangé s'il est vide
+        if (!e.getCode().equals(code) && entrepotRepository.existsByCode(code)) {
+            throw new IllegalArgumentException("Un entrepôt avec le code " + code + " existe déjà");
         }
-        e.setCode(req.code());
+        e.setCode(code);
         e.setNom(req.nom());
         e.setLocalisation(req.localisation());
         e.setActif(req.actif() == null || req.actif());
