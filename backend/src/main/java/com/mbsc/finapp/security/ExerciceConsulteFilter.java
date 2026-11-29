@@ -17,7 +17,7 @@ import java.io.IOException;
  * l'utilisateur a choisi un autre exercice que l'exercice en cours dans la barre du haut. Si cet exercice est clôturé
  * définitivement, toute requête qui modifie des données est refusée (423, code {@value #CODE}) : on y lit et on y
  * imprime (exports, PDF, Excel : requêtes GET, selon les droits de chacun), on n'y saisit rien. Restent permis : la
- * connexion et les jetons, son propre compte, les notifications, les téléphones et l'analyse IA des états financiers
+ * connexion et les jetons, son propre compte, les notifications, la messagerie interne, les téléphones et l'analyse IA des états financiers
  * (lecture). Le verrou de période protège en plus, quel que soit l'en-tête, toute écriture datée d'un exercice clos.
  */
 @Component
@@ -59,6 +59,8 @@ public class ExerciceConsulteFilter extends OncePerRequestFilter {
         if (chemin.equals("/profil") || chemin.startsWith("/profil/")) return true;
         if (chemin.equals("/notifications") || chemin.startsWith("/notifications/")) return true;
         if (chemin.equals("/appareils") || chemin.startsWith("/appareils/")) return true;
+        // Messagerie interne : sans rapport avec l'exercice consulté.
+        if (chemin.equals("/messagerie") || chemin.startsWith("/messagerie/")) return true;
         return chemin.equals("/comptabilite/etats-financiers/analyse-ia");
     }
 }

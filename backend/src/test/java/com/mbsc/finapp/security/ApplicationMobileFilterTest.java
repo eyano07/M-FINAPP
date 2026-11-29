@@ -160,4 +160,13 @@ class ApplicationMobileFilterTest {
         assertThat(passer("POST", "/comptabilite/pieces", "Mozilla/5.0 (X11; Linux) Chrome/130").getStatus()).isEqualTo(200);
         assertThat(passer("POST", "/comptabilite/pieces", null).getStatus()).isEqualTo(200);
     }
+
+    @Test
+    void tout_agent_ecrit_dans_la_messagerie_depuis_l_application() throws Exception {
+        connecter("ROLE_LOGISTIQUE");
+        assertThat(passer("POST", "/messagerie/fil", TELEPHONE).getStatus()).isEqualTo(200);
+        assertThat(passer("POST", "/messagerie/prives/7", TELEPHONE).getStatus()).isEqualTo(200);
+        assertThat(passer("POST", "/messagerie/prives/7/lu", TELEPHONE).getStatus()).isEqualTo(200);
+        assertThat(passer("POST", "/admin/messagerie", TELEPHONE).getStatus()).isEqualTo(403);
+    }
 }

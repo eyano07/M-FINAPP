@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { useAuthStore } from '~/stores/auth'
+import { useMessagerieStore, type EvenementMessagerie } from '~/stores/messagerie'
 
 export interface NotificationItem {
   id: number
@@ -151,7 +152,17 @@ export const useNotificationsStore = defineStore('notifications', {
         if (ligne.startsWith('event:')) evenement = ligne.slice(6).trim()
         else if (ligne.startsWith('data:')) lignesData.push(ligne.slice(5).trim())
       }
-      if (evenement !== 'notification' || lignesData.length === 0) return
+      if (lignesData.length === 0) return
+      // Messagerie interne : nouveau message du fil général ou d'une conversation privée, affiché en direct.
+      if (evenement === 'messagerie') {
+        try {
+          useMessagerieStore().recevoir(JSON.parse(lignesData.join('\n')) as EvenementMessagerie)
+        } catch {
+          // Trame malformee : ignoree.
+        }
+        return
+      }
+      if (evenement !== 'notification') return
       try {
         const notif = JSON.parse(lignesData.join('\n')) as NotificationItem
         this.recevoir(notif)

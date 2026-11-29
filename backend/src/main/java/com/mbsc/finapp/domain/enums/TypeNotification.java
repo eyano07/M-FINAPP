@@ -62,5 +62,7 @@ public enum TypeNotification {
     /** Projets (V167) : liste de besoins envoyée au comptable, retournée, budget créé. */
     PROJET_A_BUDGETER,
     PROJET_RETOURNE,
-    PROJET_BUDGETE
+    PROJET_BUDGETE,
+    /** Messagerie interne (V173) : nouveau message dans le fil général ou dans une conversation privée. */
+    MESSAGE
 }

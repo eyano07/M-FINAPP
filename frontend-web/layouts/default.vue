@@ -51,6 +51,8 @@ const avecBarreBas = computed(() => estApplicationMobile() && auth.hasAnyRole(['
       </v-container>
     </v-main>
     <LayoutBarreApplication />
+    <!-- Messagerie interne : bouton flottant en bas à droite, avec les non-lus. -->
+    <LayoutBoutonMessagerie :avec-barre-bas="avecBarreBas" />
   </v-app>
 </template>
 

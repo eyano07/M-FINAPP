@@ -115,6 +115,8 @@ public class PushService {
     static boolean concerneLeTelephone(String lien) {
         if (lien == null) return false;
         if (sous(lien, "/notes-frais")) return true;
+        // Messagerie interne : une notification par conversation tant qu'elle n'est pas ouverte (pas de rafale).
+        if (sous(lien, "/messagerie")) return true;
         return sous(lien, "/budgets") && !sous(lien, "/budgets/projets") && !sous(lien, "/budgets/services");
     }
 
