@@ -1114,6 +1114,8 @@ public class NoteFraisService {
         notificationService.notifierRole(RoleType.DA, TypeNotification.NOTE_VERIFIEE,
             "Note à valider", note.getReference() + " — " + note.getObjet() + mentionService(note) + mentionHorsBudget(controle),
             "/notes-frais/" + note.getId(), note);
+        notifierCreateur(note, TypeNotification.NOTE_VERIFIEE, "Note vérifiée par le " + libelle(RoleType.DFIN),
+            "envoyée au " + libelle(RoleType.DA) + " pour validation");
         return reponse;
     }
 
@@ -1138,6 +1140,8 @@ public class NoteFraisService {
         notificationService.notifierRole(RoleType.DFIN, TypeNotification.NOTE_VALIDEE,
             "Note validée par " + libelle(RoleType.DA), note.getReference() + " — " + note.getObjet() + " (prête à transmettre)",
             "/notes-frais/" + note.getId(), note);
+        notifierCreateur(note, TypeNotification.NOTE_VALIDEE, "Note validée par le " + libelle(RoleType.DA),
+            "le " + libelle(RoleType.DFIN) + " la transmettra à la trésorerie");
         if (controle.justificationRequise()) {
             notifierDepassement(note, controle);
         }
@@ -1201,6 +1205,8 @@ public class NoteFraisService {
         notificationService.notifierRole(RoleType.CAISSIER, TypeNotification.NOTE_TRANSMISE,
             "Note à payer", note.getReference() + " — " + note.getObjet(),
             "/notes-frais/" + note.getId(), note);
+        notifierCreateur(note, TypeNotification.NOTE_TRANSMISE, "Note transmise à la trésorerie",
+            "en attente de paiement");
         return reponse;
     }
 
@@ -1269,7 +1275,12 @@ public class NoteFraisService {
         boolean estDfinOuAdmin = authorities.stream()
             .anyMatch(a -> "ROLE_DFIN".equals(a.getAuthority())
                         || "ROLE_ADMIN".equals(a.getAuthority()));
-        if (!estDfinOuAdmin) {
+        // Le comptable peut aussi annuler une note créée par la logistique (demande d'achat de marchandises, 29/11/2026) ;
+        // c'est toujours le DFIN qui la vérifie pour l'envoyer au DA.
+        boolean comptableSurNoteLogistique = authorities.stream().anyMatch(a -> "ROLE_COMPTABLE".equals(a.getAuthority()))
+            && note.getCreateur() != null
+            && note.getCreateur().getRoles().stream().anyMatch(r -> r.getNom() == RoleType.LOGISTIQUE);
+        if (!estDfinOuAdmin && !comptableSurNoteLogistique) {
             exigerCreateur(note);
         }
         NoteFraisDetailResponse reponse = appliquer(note, StatutNote.ANNULEE, action, "Annulation de la note");
@@ -1686,6 +1697,19 @@ public class NoteFraisService {
     }
 
     /** Nom d'affichage du role (personnalisable par l'ADMIN) pour les textes visibles par l'utilisateur. */
+    /**
+     * Le créateur d'une note, quelle qu'elle soit, est prévenu à chaque passage (29/11/2026) : vérifiée par le DFIN,
+     * validée par le DA, transmise à la trésorerie, puis payée (caisse, banque, mobile money). Pas de notification de
+     * sa propre action.
+     */
+    private void notifierCreateur(NoteFrais note, TypeNotification type, String titre, String etape) {
+        if (note.getCreateur() == null || note.getCreateur().getId().equals(currentUser.requireUserId())) {
+            return;
+        }
+        notificationService.notifierUtilisateur(note.getCreateur(), type, titre,
+            note.getReference() + " — " + note.getObjet() + " : " + etape, "/notes-frais/" + note.getId(), note);
+    }
+
     private String libelle(RoleType role) {
         return roleLibelleService.lister().get(role);
     }

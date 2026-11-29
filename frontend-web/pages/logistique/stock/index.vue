@@ -99,7 +99,7 @@ function fmt(v: number) {
 // Comme la demande d'achat de boissons : plus d'entrée directe ni de compte de contrepartie. La demande crée une note de
 // frais d'achat (une ligne par article, au prix unitaire × quantité, avec son entrepôt), plus le transport et la
 // manutention s'il y en a, soumise au DFIN. Le stock n'augmente qu'au paiement de la note par la caisse.
-interface ArticleAchat extends Article { prixAchat?: number | null, uniteMesure?: string | null, fournisseurNom?: string | null, actif?: boolean }
+interface ArticleAchat extends Article { prixAchat?: number | null, uniteMesure?: string | null, fournisseurId?: number | null, entrepotId?: number | null, actif?: boolean }
 interface LignePanier { articleId: number, libelle: string, unite: string | null, entrepotId: number, entrepotNom: string, quantite: number, prixUnitaire: number }
 const dialog = ref(false)
 const saving = ref(false)
@@ -107,13 +107,14 @@ const erreurDialog = ref('')
 const succes = ref('')
 const articles = ref<ArticleAchat[]>([])
 const entrepots = ref<Entrepot[]>([])
-const fournisseurs = ref<{ id: number, nom: string }[]>([])
+const fournisseurs = ref<{ id: number, nom: string, code: string | null }[]>([])
 const tauxChange = ref(0)
 const chargementRef = ref(false)
 const panier = ref<LignePanier[]>([])
 
 const form = reactive({
-  fournisseur: '' as string | null,
+  // Fournisseur choisi parmi les fiches enregistrées (pas de saisie libre).
+  fournisseurId: null as number | null,
   devise: 'USD' as 'USD' | 'CDF',
   articleId: null as number | null,
   entrepotId: null as number | null,
@@ -123,8 +124,19 @@ const form = reactive({
   description: '',
 })
 
-const articlesOptions = computed(() =>
-  articles.value.filter(a => a.type === 'MARCHANDISE' && a.actif !== false).map(a => ({ title: `${a.code} — ${a.libelle}`, value: a.id })))
+// Articles de l'entrepôt choisi : ceux qui y sont rattachés, ou qui y ont déjà du stock.
+const articlesOptions = computed(() => {
+  const entrepot = entrepots.value.find(e => e.id === form.entrepotId)
+  const enStockIci = new Set(niveaux.value.filter(n => entrepot && n.entrepotCode === entrepot.code).map(n => n.articleCode))
+  return articles.value
+    .filter(a => a.type === 'MARCHANDISE' && a.actif !== false)
+    .filter(a => !!entrepot && (a.entrepotId === entrepot.id || enStockIci.has(a.code)))
+    .map(a => ({ title: `${a.code} — ${a.libelle}`, value: a.id }))
+})
+// Entrepôt changé : l'article choisi qui n'y est pas est retiré de la ligne en cours.
+watch(() => form.entrepotId, () => {
+  if (form.articleId && !articlesOptions.value.some(o => o.value === form.articleId)) form.articleId = null
+})
 const entrepotsActifs = computed(() => entrepots.value.filter(e => e.actif))
 const entrepotsOptions = computed(() => entrepotsActifs.value.map(e => ({ title: `${e.code} — ${e.nom}`, value: e.id })))
 const totalArticles = computed(() => panier.value.reduce((t, l) => t + l.quantite * l.prixUnitaire, 0))
@@ -132,7 +144,7 @@ const totalDemande = computed(() => totalArticles.value + (Number(form.fraisAppr
 const fmtDevise = (v: number) => `${fmt(v)} ${form.devise === 'USD' ? 'USD' : 'FC'}`
 
 async function ouvrirAjout() {
-  Object.assign(form, { fournisseur: '', devise: 'USD', articleId: null, entrepotId: null, quantite: null, prixUnitaire: null,
+  Object.assign(form, { fournisseurId: null, devise: 'USD', articleId: null, entrepotId: null, quantite: null, prixUnitaire: null,
     fraisApproche: null, description: '' })
   panier.value = []
   erreurDialog.value = ''
@@ -142,7 +154,7 @@ async function ouvrirAjout() {
     const [arts, ents, fours, taux] = await Promise.all([
       api<ArticleAchat[]>('/logistique/articles'),
       api<Entrepot[]>('/logistique/entrepots'),
-      api<{ id: number, nom: string }[]>('/fournisseurs').catch(() => []),
+      api<{ id: number, nom: string, code: string | null }[]>('/fournisseurs').catch(() => []),
       api<{ taux: number }>('/admin/taux-change').catch(() => ({ taux: 0 })),
     ])
     articles.value = arts
@@ -165,7 +177,7 @@ watch(() => form.articleId, (id) => {
   if (a.prixAchat && tauxChange.value > 0) {
     form.prixUnitaire = Math.round((form.devise === 'USD' ? a.prixAchat / tauxChange.value : a.prixAchat) * 100) / 100
   }
-  if (!form.fournisseur && a.fournisseurNom) form.fournisseur = a.fournisseurNom
+  if (!form.fournisseurId && a.fournisseurId) form.fournisseurId = a.fournisseurId
 })
 
 const ligneEnCours = computed(() => !!form.articleId || !!form.quantite)
@@ -196,8 +208,8 @@ async function envoyerDemande() {
     erreurDialog.value = 'Ajoutez au moins un article à la demande.'
     return
   }
-  if (!form.fournisseur || !String(form.fournisseur).trim()) {
-    erreurDialog.value = 'Indiquez le fournisseur (bénéficiaire du paiement).'
+  if (!form.fournisseurId) {
+    erreurDialog.value = 'Choisissez le fournisseur (bénéficiaire du paiement).'
     return
   }
   saving.value = true
@@ -205,7 +217,7 @@ async function envoyerDemande() {
     const note = await api<{ reference: string, montant: number, devise: string }>('/logistique/achats', {
       method: 'POST',
       body: {
-        fournisseur: String(form.fournisseur).trim(),
+        fournisseurId: form.fournisseurId,
         devise: form.devise,
         lignes: panier.value.map(l => ({ articleId: l.articleId, entrepotId: l.entrepotId, quantite: l.quantite, prixUnitaire: l.prixUnitaire })),
         fraisApproche: form.fraisApproche || null,
@@ -323,20 +335,22 @@ async function envoyerDemande() {
           <v-alert v-if="erreurDialog" type="error" variant="tonal" density="compact" class="mb-4">{{ erreurDialog }}</v-alert>
 
           <div class="d-flex flex-wrap ga-3 mb-1">
-            <v-combobox v-model="form.fournisseur" :items="fournisseurs.map(f => f.nom)" label="Fournisseur *"
+            <v-autocomplete v-model="form.fournisseurId" :items="fournisseurs" item-value="id"
+              :item-title="(f: { nom: string, code: string | null }) => f.code ? `${f.nom} (${f.code})` : f.nom" label="Fournisseur *"
               prepend-inner-icon="mdi-truck-outline" variant="outlined" density="comfortable" style="min-width: 260px; flex: 1"
-              hint="Bénéficiaire du paiement" persistent-hint />
+              hint="Bénéficiaire du paiement, choisi parmi les fournisseurs enregistrés" persistent-hint
+              no-data-text="Aucun fournisseur : créez-le depuis Logistique › Fournisseurs" />
             <v-btn-toggle v-model="form.devise" mandatory color="primary" variant="outlined" density="comfortable" rounded="lg" style="height: 48px">
               <v-btn value="USD">USD</v-btn><v-btn value="CDF">FC</v-btn>
             </v-btn-toggle>
           </div>
 
           <p class="sa-section">Articles achetés</p>
+          <v-select v-model="form.entrepotId" :items="entrepotsOptions" label="Entrepôt" prepend-inner-icon="mdi-warehouse"
+            variant="outlined" density="comfortable" hide-details class="mb-3" />
           <div class="sa-ligne">
             <v-autocomplete v-model="form.articleId" :items="articlesOptions" :loading="chargementRef" label="Article"
-              variant="outlined" density="comfortable" hide-details class="sa-ligne__article" />
-            <v-select v-model="form.entrepotId" :items="entrepotsOptions" label="Entrepôt" variant="outlined" density="comfortable"
-              hide-details class="sa-ligne__entrepot" />
+              no-data-text="Aucun article dans cet entrepôt" variant="outlined" density="comfortable" hide-details class="sa-ligne__article" />
             <v-text-field v-model.number="form.quantite" type="number" label="Quantité" variant="outlined" density="comfortable"
               hide-details class="sa-ligne__nombre" />
             <v-text-field v-model.number="form.prixUnitaire" type="number" :label="`Prix unitaire (${form.devise === 'USD' ? 'USD' : 'FC'})`"
@@ -388,7 +402,6 @@ async function envoyerDemande() {
 .sa-section { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); margin: 18px 0 8px; }
 .sa-ligne { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .sa-ligne__article { flex: 2 1 220px; }
-.sa-ligne__entrepot { flex: 1 1 160px; }
 .sa-ligne__nombre { flex: 1 1 110px; }
 .sa-total { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: flex-end; font-size: 0.88rem; margin-top: 6px; }
 .sa-total__general { font-size: 1rem; }
