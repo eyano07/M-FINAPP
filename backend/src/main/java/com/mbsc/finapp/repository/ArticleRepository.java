@@ -11,6 +11,10 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     Optional<Article> findByCode(String code);
     boolean existsByCode(String code);
 
+    /** Codes commençant par ce préfixe (génération du code suivant). */
+    @Query("select a.code from Article a where a.code like concat(:prefixe, '%')")
+    java.util.List<String> codesCommencantPar(@org.springframework.data.repository.query.Param("prefixe") String prefixe);
+
     /** Retrouve un article de marchandise existant par son nom, pour eviter de dupliquer
      *  l'article a chaque nouvel achat de la meme marchandise via une note de frais. */
     Optional<Article> findFirstByLibelleIgnoreCaseAndType(String libelle, com.mbsc.finapp.domain.enums.TypeArticle type);

@@ -32,7 +32,8 @@ import java.math.BigDecimal;
  *                          absent a la modification, la valeur actuelle est gardee.
  */
 public record ArticleRequest(
-    @NotBlank String code,
+    /** Vide à la création : le code est généré (ART-0001, SRV-0001, CSM-0001...). */
+    String code,
     @NotBlank String libelle,
     String uniteMesure,
     TypeArticle type,

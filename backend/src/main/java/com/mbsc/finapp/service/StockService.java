@@ -100,6 +100,7 @@ public class StockService {
     @PreAuthorize("hasAnyRole('LOGISTIQUE', 'DFIN', 'ADMIN')")
     @Transactional
     public ArticleResponse creerArticle(ArticleRequest req) {
+        req = avecCode(req);
         if (articleRepository.existsByCode(req.code())) {
             throw new IllegalArgumentException("Un article avec le code " + req.code() + " existe déjà");
         }
@@ -113,11 +114,52 @@ public class StockService {
     public ArticleResponse modifierArticle(Long id, ArticleRequest req) {
         Article article = articleRepository.findById(id)
             .orElseThrow(() -> RessourceIntrouvableException.of("Article", id));
+        if (!StringUtils.hasText(req.code())) {
+            req = avecCode(req, article.getCode());   // code inchangé
+        }
         if (!article.getCode().equals(req.code()) && articleRepository.existsByCode(req.code())) {
             throw new IllegalArgumentException("Un article avec le code " + req.code() + " existe déjà");
         }
         appliquerArticle(article, req);
         return ArticleResponse.from(articleRepository.save(article));
+    }
+
+    /** Préfixe du code généré selon le type d'article. */
+    static String prefixeCode(TypeArticle type) {
+        return switch (type == null ? TypeArticle.MARCHANDISE : type) {
+            case SERVICE -> "SRV-";
+            case CONSOMMABLE -> "CSM-";
+            case PLAT -> "PLAT-";
+            case BOISSON -> "BOI-";
+            case PROVISION -> "PRV-";
+            default -> "ART-";
+        };
+    }
+
+    /**
+     * Code d'un nouvel article (29/11/2026) : celui saisi s'il y en a un (carte du restaurant, imports), sinon le suivant
+     * du préfixe de son type, sur 4 chiffres (ART-0001, ART-0002...).
+     */
+    private ArticleRequest avecCode(ArticleRequest req) {
+        if (StringUtils.hasText(req.code())) {
+            return avecCode(req, req.code().trim());
+        }
+        String prefixe = prefixeCode(req.type());
+        int max = articleRepository.codesCommencantPar(prefixe).stream()
+            .map(c -> c.substring(prefixe.length()))
+            .filter(n -> n.matches("\\d{1,9}"))
+            .mapToInt(Integer::parseInt).max().orElse(0);
+        String code;
+        do {
+            code = prefixe + "%04d".formatted(++max);
+        } while (articleRepository.existsByCode(code));
+        return avecCode(req, code);
+    }
+
+    private static ArticleRequest avecCode(ArticleRequest r, String code) {
+        return new ArticleRequest(code, r.libelle(), r.uniteMesure(), r.type(), r.categorie(), r.societe(), r.entrepotId(),
+            r.compteStockNumero(), r.compteChargeNumero(), r.compteProduitNumero(), r.compteAchatNumero(), r.prixVente(),
+            r.prixAchat(), r.minerais(), r.soumisTva(), r.stockMin(), r.actif(), r.sansConsigne());
     }
 
     private void appliquerArticle(Article article, ArticleRequest req) {
@@ -146,7 +188,8 @@ public class StockService {
         article.setSoumisTva(req.soumisTva() == null || req.soumisTva());
         article.setStockMin(req.stockMin() == null ? BigDecimal.ZERO : req.stockMin());
         article.setActif(req.actif() == null || req.actif());
-        article.setCompteProduit(resoudreCompteOuNull(req.compteProduitNumero()));
+        article.setCompteProduit(compteAuto(req.compteProduitNumero(), article.getCompteProduit(),
+            type == TypeArticle.SERVICE ? COMPTE_PRODUIT_SERVICE : type == TypeArticle.MARCHANDISE ? COMPTE_PRODUIT_MARCHANDISE : null));
 
         // Un service n'a ni stock ni cout des ventes : on neutralise les
         // comptes (et l'entrepot) correspondants plutot que de laisser des
@@ -161,9 +204,10 @@ public class StockService {
             article.setMinerais(false);
         } else {
             article.setMinerais(Boolean.TRUE.equals(req.minerais()));
-            article.setCompteStock(resoudreCompteOuNull(req.compteStockNumero()));
-            article.setCompteCharge(resoudreCompteOuNull(req.compteChargeNumero()));
-            article.setCompteAchat(resoudreCompteOuNull(req.compteAchatNumero()));
+            boolean marchandise = type == TypeArticle.MARCHANDISE;
+            article.setCompteStock(compteAuto(req.compteStockNumero(), article.getCompteStock(), marchandise ? COMPTE_STOCK_MARCHANDISE : null));
+            article.setCompteCharge(compteAuto(req.compteChargeNumero(), article.getCompteCharge(), marchandise ? COMPTE_VARIATION_MARCHANDISE : null));
+            article.setCompteAchat(compteAuto(req.compteAchatNumero(), article.getCompteAchat(), marchandise ? COMPTE_ACHAT_MARCHANDISE : null));
             // L'entrepot d'affectation n'est plus exige a la creation : la
             // quantite en stock se gere entrepot par entrepot depuis l'etat
             // du stock (StockNiveau), pas depuis une affectation unique
@@ -464,6 +508,7 @@ public class StockService {
      */
     @Transactional
     public ArticleResponse creerArticleInterne(ArticleRequest req) {
+        req = avecCode(req);
         if (articleRepository.existsByCode(req.code())) {
             throw new IllegalArgumentException("Un article avec le code " + req.code() + " existe déjà");
         }
@@ -477,6 +522,9 @@ public class StockService {
     public ArticleResponse modifierArticleInterne(Long id, ArticleRequest req) {
         Article article = articleRepository.findById(id)
             .orElseThrow(() -> RessourceIntrouvableException.of("Article", id));
+        if (!StringUtils.hasText(req.code())) {
+            req = avecCode(req, article.getCode());   // code inchangé
+        }
         if (!article.getCode().equals(req.code()) && articleRepository.existsByCode(req.code())) {
             throw new IllegalArgumentException("Un article avec le code " + req.code() + " existe déjà");
         }
@@ -1357,6 +1405,30 @@ public class StockService {
             .libelle(mouvement.getReference())
             .dateEcriture(mouvement.getDateMouvement())
             .build());
+    }
+
+    /**
+     * Comptes d'un article à vendre ou d'un service, attribués automatiquement (29/11/2026) : le formulaire ne les demande
+     * plus. Marchandise : stock 3111, variation 6031, achat 6011, vente 7011 ; service : vente 7061.
+     */
+    static final String COMPTE_STOCK_MARCHANDISE = "3111";
+    static final String COMPTE_VARIATION_MARCHANDISE = "6031";
+    static final String COMPTE_ACHAT_MARCHANDISE = "6011";
+    static final String COMPTE_PRODUIT_MARCHANDISE = "7011";
+    static final String COMPTE_PRODUIT_SERVICE = "7061";
+
+    /**
+     * Compte saisi s'il y en a un (carte du restaurant, imports) ; sinon celui déjà attribué à l'article ; sinon le compte
+     * par défaut de son type, s'il existe au plan comptable.
+     */
+    private CompteOHADA compteAuto(String saisi, CompteOHADA actuel, String parDefaut) {
+        if (StringUtils.hasText(saisi)) {
+            return resoudreCompteOuNull(saisi);
+        }
+        if (actuel != null) {
+            return actuel;
+        }
+        return parDefaut == null ? null : compteRepository.findByNumero(parDefaut).orElse(null);
     }
 
     private CompteOHADA resoudreCompteOuNull(String numero) {
