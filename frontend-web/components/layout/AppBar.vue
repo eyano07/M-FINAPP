@@ -30,6 +30,26 @@ const parametresStore = useParametresStore()
 const exercice = useExerciceStore()
 // Choix de l'exercice (26/11/2026) : réservé au DFIN et au comptable, sur le site comme dans les applications.
 const peutChoisirExercice = computed(() => auth.hasAnyRole(['DFIN', 'COMPTABLE']))
+
+// Taux du jour (29/11/2026) : affiché sur le site pour tous, sauf la DRH (seule). Relu à chaque changement de page,
+// pour suivre un nouveau taux enregistré par l'administrateur.
+const apiTaux = useApi()
+const routeTaux = useRoute()
+const tauxDuJour = ref<{ taux: number, dateEffet: string | null } | null>(null)
+const afficherTaux = computed(() => !applicationMobile && auth.isAuthenticated
+  && !(auth.hasRole('RESP_DRH') && !auth.hasAnyRole(['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'CAISSIER'])))
+async function chargerTaux() {
+  if (!afficherTaux.value) return
+  try {
+    const t = await apiTaux<{ taux: number, dateEffet: string | null }>('/admin/taux-change')
+    tauxDuJour.value = Number(t.taux) > 0 ? { taux: Number(t.taux), dateEffet: t.dateEffet } : null
+  } catch {
+    tauxDuJour.value = null
+  }
+}
+onMounted(chargerTaux)
+watch(() => [routeTaux.fullPath, afficherTaux.value], chargerTaux)
+const fmtTauxJour = (v: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(v)
 const STATUTS_EXERCICE: Record<Exercice['statut'], { libelle: string, icone: string, couleur: string }> = {
   CLOTURE: { libelle: 'Clôturé · lecture seule', icone: 'mdi-lock-outline', couleur: 'deep-purple' },
   A_CLOTURER: { libelle: 'À clôturer', icone: 'mdi-calendar-alert', couleur: 'warning' },
@@ -178,6 +198,11 @@ async function ouvrirNotification(n: NotificationItem) {
     </div>
 
     <v-spacer class="modern-appbar__espace" />
+
+    <v-chip v-if="afficherTaux && tauxDuJour" variant="tonal" color="primary" size="small" class="modern-appbar__taux mr-2"
+      prepend-icon="mdi-swap-horizontal" :title="tauxDuJour.dateEffet ? `Taux en vigueur depuis le ${new Date(tauxDuJour.dateEffet).toLocaleDateString('fr-FR')}` : 'Taux du jour'">
+      <span class="modern-appbar__taux-libelle">Taux du jour&nbsp;:&nbsp;</span>1 USD = {{ fmtTauxJour(tauxDuJour.taux) }} FC
+    </v-chip>
 
     <v-menu v-if="!applicationMobile && peutChoisirExercice && exercice.liste.length > 0" location="bottom end" max-height="420">
       <template #activator="{ props }">
@@ -335,6 +360,9 @@ async function ouvrirNotification(n: NotificationItem) {
 </template>
 
 <style scoped>
+.modern-appbar__taux { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 700px) { .modern-appbar__taux-libelle { display: none; } }
+
 /* ── App Bar ─────────────────────────────────────────────── */
 .modern-appbar {
   /* Verre (21/11/2026) : la page défile floutée sous la barre. */
