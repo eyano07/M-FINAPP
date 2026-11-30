@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -107,6 +108,9 @@ public class BudgetService {
         Map<Long, ServiceBudgetaire> catalogue = suivi.catalogueServices();
         List<BudgetResumeResponse> resultat = new ArrayList<>();
         for (Budget b : budgets) {
+            if (b.getSimulationDe() != null) {
+                continue;   // simulation : page « Simulations », hors de la liste des budgets
+            }
             SuiviBudgetaireService.MouvementsExercice mvts =
                 mouvements.computeIfAbsent(b.getExercice(), suivi::mouvementsDetailles);
             boolean execute = EXECUTES.contains(b.getStatut());
@@ -263,6 +267,12 @@ public class BudgetService {
         exigerEtat(budget, StatutBudget.BROUILLON, "modifier");
         DureeBudget duree = duree(req);
         int periode = periode(req, duree);
+        Budget simule = budget.getSimulationDe();
+        if (simule != null && (!simule.getExercice().equals(req.exercice()) || simule.getDuree() != duree
+                || simule.getPeriode() != periode)) {
+            throw new IllegalArgumentException("Une simulation porte sur la même période que le budget envoyé au DA ("
+                + simule.libellePeriode() + ").");
+        }
         Budget revise = budget.getRevisionDe();
         if (revise != null && (!revise.getExercice().equals(req.exercice()) || revise.getDuree() != duree
                 || revise.getPeriode() != periode)) {
@@ -307,6 +317,10 @@ public class BudgetService {
     public BudgetResponse soumettre(Long id) {
         Budget budget = charger(id);
         exigerEtat(budget, StatutBudget.BROUILLON, "soumettre");
+        if (budget.getSimulationDe() != null) {
+            throw new TransitionInvalideException("Une simulation ne se soumet pas : utilisez « Mettre à jour le budget envoyé au "
+                + "DA » pour remplacer les lignes de " + budget.getSimulationDe().getReference() + ".");
+        }
         BigDecimal total = budget.getLignes().stream().map(LigneBudget::getMontantPrevu).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (budget.getLignes().isEmpty() || total.signum() <= 0) {
             throw new IllegalArgumentException("Un budget sans aucun montant prévu ne peut pas être soumis.");
@@ -353,11 +367,126 @@ public class BudgetService {
     }
 
     private void notifierDa(Budget budget, BudgetResponse reponse, User auteur) {
-        notifications.notifierBudget(List.of(RoleType.DA), null, auteur, TypeNotification.BUDGET_SOUMIS, "Budget à approuver",
-            designation(budget) + revision(budget) + " : " + montant(reponse.totalCharges().add(reponse.totalInvestissements()))
-                + " USD de dépenses prévues" + (reponse.totalProduits().signum() > 0 ? ", " + montant(reponse.totalProduits()) + " USD de recettes" : "")
-                + (budget.parService() ? ", réparti par service" : "") + ". Soumis par " + nom(auteur) + ".",
-            budget);
+        notifierDa(budget, reponse, auteur, "Budget à approuver", "Soumis par ");
+    }
+
+    /** Le DA approuve ; le DG reçoit une copie pour information (lecture seule, 30/11/2026). */
+    private void notifierDa(Budget budget, BudgetResponse reponse, User auteur, String titre, String par) {
+        String detail = designation(budget) + revision(budget) + " : " + montant(reponse.totalCharges().add(reponse.totalInvestissements()))
+            + " USD de dépenses prévues" + (reponse.totalProduits().signum() > 0 ? ", " + montant(reponse.totalProduits()) + " USD de recettes" : "")
+            + (budget.parService() ? ", réparti par service" : "") + ". " + par + nom(auteur) + ".";
+        notifications.notifierBudget(List.of(RoleType.DA), null, auteur, TypeNotification.BUDGET_SOUMIS, titre, detail, budget);
+        notifications.notifierBudget(List.of(RoleType.DG), null, auteur, TypeNotification.BUDGET_SOUMIS, "Copie : " + titre.toLowerCase(),
+            detail + " Pour information : seul le DA approuve ce budget.", budget);
+    }
+
+    // ---------------------------------------------------------------------
+    // Simulation d'un budget envoye au DA (V175)
+    // ---------------------------------------------------------------------
+
+    private static final EnumSet<StatutBudget> SIMULABLES = EnumSet.of(StatutBudget.A_VERIFIER_DFIN, StatutBudget.SOUMIS);
+
+    @PreAuthorize(ECRITURE)
+    @Transactional(readOnly = true)
+    public List<BudgetResponse> simulations() {
+        return budgetRepository.findBySimulationDeIsNotNullOrderByDateCreationDesc().stream().map(BudgetResponse::from).toList();
+    }
+
+    /**
+     * Ouvre la simulation d'un budget envoye au DA (ou a verifier par le DFIN) : copie en brouillon, hors circuit, que le
+     * comptable ou le DFIN modifie librement. Le budget soumis ne change pas tant que la simulation ne l'a pas mis a jour.
+     */
+    @PreAuthorize(ECRITURE)
+    @Transactional
+    public BudgetResponse simuler(Long id) {
+        Budget budget = charger(id);
+        if (budget.getSimulationDe() != null) {
+            return BudgetResponse.from(budget);
+        }
+        if (!SIMULABLES.contains(budget.getStatut())) {
+            throw new TransitionInvalideException("Seul un budget envoyé au DA (ou à vérifier par le DFIN) se simule (état actuel : "
+                + budget.getStatut() + "). Un brouillon se modifie directement.");
+        }
+        Optional<Budget> existante = budgetRepository.findFirstBySimulationDe_Id(id);
+        if (existante.isPresent()) {
+            return BudgetResponse.from(existante.get());
+        }
+        Budget simulation = Budget.builder()
+            .reference(budget.getReference() + "-SIM")
+            .intitule(budget.getIntitule())
+            .exercice(budget.getExercice())
+            .duree(budget.getDuree())
+            .periode(budget.getPeriode())
+            .typeBudget(budget.getTypeBudget())
+            .statut(StatutBudget.BROUILLON)
+            .elaborePar(currentUser.requireUser())
+            .observation(budget.getObservation())
+            .numeroRevision(budget.getNumeroRevision())
+            .simulationDe(budget)
+            .build();
+        for (LigneBudget l : budget.getLignes()) {
+            simulation.addLigne(copie(l));
+        }
+        simulation = budgetRepository.save(simulation);
+        log.info("Simulation {} ouverte pour le budget {}", simulation.getReference(), budget.getReference());
+        return BudgetResponse.from(simulation);
+    }
+
+    /**
+     * Met a jour le budget envoye au DA avec la simulation : ses lignes, son intitule et son observation sont remplaces, une
+     * nouvelle copie de soumission est gardee, le DA (et le DG en copie) sont prevenus. Le budget reste a approuver par le
+     * DA ; la simulation disparait.
+     */
+    @PreAuthorize(ECRITURE)
+    @Transactional
+    public BudgetResponse appliquerSimulation(Long id) {
+        Budget simulation = charger(id);
+        Budget budget = simulation.getSimulationDe();
+        if (budget == null) {
+            throw new IllegalArgumentException("Ce budget n'est pas une simulation.");
+        }
+        budget = charger(budget.getId());
+        if (!SIMULABLES.contains(budget.getStatut())) {
+            throw new TransitionInvalideException("Le budget " + budget.getReference() + " n'attend plus d'approbation (état actuel : "
+                + budget.getStatut() + ") : la simulation ne peut plus le mettre à jour. Supprimez-la.");
+        }
+        BigDecimal total = simulation.getLignes().stream().map(LigneBudget::getMontantPrevu).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (simulation.getLignes().isEmpty() || total.signum() <= 0) {
+            throw new IllegalArgumentException("Une simulation sans aucun montant prévu ne peut pas mettre à jour le budget.");
+        }
+        User auteur = currentUser.requireUser();
+        List<LigneBudget> nouvelles = simulation.getLignes().stream().map(this::copie).toList();
+        budget.setIntitule(simulation.getIntitule());
+        budget.setObservation(simulation.getObservation());
+        budget.setDateSoumission(Instant.now());
+        budget.getLignes().clear();
+        budgetRepository.flush();
+        for (LigneBudget l : nouvelles) {
+            budget.addLigne(l);
+        }
+        budgetRepository.delete(simulation);
+        budgetRepository.flush();
+        BudgetResponse reponse = BudgetResponse.from(budget);
+        log.info("Budget {} mis à jour depuis sa simulation par {}", budget.getReference(), auteur.getEmail());
+        if (budget.getStatut() == StatutBudget.SOUMIS) {
+            soumissions.enregistrer(budget.getId(), nom(auteur), reponse.lignes());
+            notifierDa(budget, reponse, auteur, "Budget mis à jour, à approuver", "Mis à jour par ");
+        } else {
+            notifications.notifierBudget(List.of(RoleType.DFIN), null, auteur, TypeNotification.BUDGET_SOUMIS, "Budget à vérifier mis à jour",
+                designation(budget) + " mis à jour par " + nom(auteur) + " : vérifiez-le puis transmettez-le au DA.", budget);
+        }
+        return reponse;
+    }
+
+    private LigneBudget copie(LigneBudget l) {
+        return LigneBudget.builder()
+            .compte(l.getCompte())
+            .service(l.getService())
+            .montantPrevu(l.getMontantPrevu())
+            .mois(new java.util.TreeMap<>(l.getMois()))
+            .commentaire(l.getCommentaire())
+            .unique(l.isUnique())
+            .build();
     }
 
     @PreAuthorize(APPROBATION)

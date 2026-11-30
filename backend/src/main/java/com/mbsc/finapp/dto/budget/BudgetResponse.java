@@ -51,7 +51,11 @@ public record BudgetResponse(
     com.mbsc.finapp.domain.enums.TypeBudget typeBudget,
     /** Révision qui a remplacé ce budget (budget REMPLACE) ; null sinon. */
     Long remplaceParId,
-    String remplaceParReference
+    String remplaceParReference,
+    /** Simulation (V175) : le budget soumis qu'elle simule ; null pour un vrai budget. */
+    Long simulationDeId,
+    String simulationDeReference,
+    StatutBudget simulationDeStatut
 ) {
     /** Même budget, avec la révision qui l'a remplacé. */
     public BudgetResponse avecRemplacant(Budget r) {
@@ -59,7 +63,8 @@ public record BudgetResponse(
             elaboreParNom, approuveParNom, observation, motifRejet, dateCreation, dateSoumission, dateApprobation,
             dateExecution, dateCloture, totalProduits, totalCharges, totalInvestissements, resultatPrevisionnel, lignes,
             duree, periode, libellePeriode, moisDebut, moisFin, parService, typeBudget,
-            r == null ? null : r.getId(), r == null ? null : r.getReference());
+            r == null ? null : r.getId(), r == null ? null : r.getReference(),
+            simulationDeId, simulationDeReference, simulationDeStatut);
     }
 
     public static BudgetResponse from(Budget b) {
@@ -82,7 +87,10 @@ public record BudgetResponse(
             produits, charges, totalSection(lignes, "INVESTISSEMENTS"), produits.subtract(charges),
             lignes,
             b.getDuree(), b.getPeriode(), b.libellePeriode(), b.moisDebut(), b.moisFin(), b.parService(),
-            b.getTypeBudget(), null, null
+            b.getTypeBudget(), null, null,
+            b.getSimulationDe() == null ? null : b.getSimulationDe().getId(),
+            b.getSimulationDe() == null ? null : b.getSimulationDe().getReference(),
+            b.getSimulationDe() == null ? null : b.getSimulationDe().getStatut()
         );
     }
 

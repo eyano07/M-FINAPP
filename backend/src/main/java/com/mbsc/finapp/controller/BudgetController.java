@@ -141,6 +141,24 @@ public class BudgetController {
         return service.reviser(id);
     }
 
+    /** Simulations des budgets envoyés au DA (comptable, DFIN). */
+    @GetMapping("/simulations")
+    public List<BudgetResponse> simulations() {
+        return service.simulations();
+    }
+
+    /** Ouvre (ou retrouve) la simulation d'un budget envoyé au DA : un brouillon de travail hors circuit. */
+    @PostMapping("/{id}/simulation")
+    public BudgetResponse simuler(@PathVariable Long id) {
+        return service.simuler(id);
+    }
+
+    /** Met à jour le budget envoyé au DA avec les lignes de sa simulation, qui disparaît. */
+    @PostMapping("/{id}/appliquer-simulation")
+    public BudgetResponse appliquerSimulation(@PathVariable Long id) {
+        return service.appliquerSimulation(id);
+    }
+
     @PostMapping("/{id}/cloturer")
     public BudgetResponse cloturer(@PathVariable Long id) {
         return service.cloturer(id);
