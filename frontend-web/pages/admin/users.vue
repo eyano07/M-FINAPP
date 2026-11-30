@@ -67,6 +67,8 @@ const form = reactive({
   affectation: '',
   roles: [] as string[],
 })
+/** Bouton œil du champ mot de passe : affiche le mot de passe en clair ; masqué à chaque ouverture du formulaire. */
+const voirMotDePasse = ref(false)
 
 function ouvrirAjouter() {
   editMode.value = false
@@ -75,6 +77,7 @@ function ouvrirAjouter() {
   form.prenom = ''
   form.email = ''
   form.motDePasse = ''
+  voirMotDePasse.value = false
   form.telephone = ''
   form.emailNotification = ''
   form.fonction = ''
@@ -91,6 +94,7 @@ function ouvrirModifier(u: UserRow) {
   form.prenom = u.prenom
   form.email = u.email
   form.motDePasse = ''
+  voirMotDePasse.value = false
   form.telephone = u.telephone ?? ''
   form.emailNotification = u.emailNotification ?? ''
   form.fonction = u.fonction ?? ''
@@ -531,8 +535,11 @@ const roleColor: Record<string, string> = {
               v-model="form.motDePasse"
               :placeholder="editMode ? 'Laisser vide pour ne pas changer' : 'Min. 8 caractères'"
               prepend-inner-icon="mdi-lock-outline"
-              type="password"
+              :type="voirMotDePasse ? 'text' : 'password'"
+              :append-inner-icon="voirMotDePasse ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
+              autocomplete="new-password"
               hide-details="auto"
+              @click:append-inner="voirMotDePasse = !voirMotDePasse"
             />
             <p class="usr-hint usr-hint--mdp">
               <v-icon icon="mdi-information-outline" size="14" />
