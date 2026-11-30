@@ -24,7 +24,9 @@ public record LigneBudgetResponse(
     String commentaire,
     Long serviceId,
     String serviceNom,
-    String serviceResponsable
+    String serviceResponsable,
+    /** Acquisition ou charge unique : montant pris une seule fois, dans un seul mois. */
+    boolean unique
 ) {
     public static LigneBudgetResponse from(LigneBudget l) {
         var compte = l.getCompte();
@@ -42,7 +44,8 @@ public record LigneBudgetResponse(
             l.getCommentaire(),
             s == null ? null : s.getId(),
             s == null ? null : s.getNom(),
-            s == null ? null : s.getResponsable()
+            s == null ? null : s.getResponsable(),
+            l.isUnique()
         );
     }
 }

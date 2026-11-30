@@ -505,6 +505,7 @@ public class BudgetService {
                 .montantPrevu(l.getMontantPrevu())
                 .mois(new java.util.TreeMap<>(l.getMois()))
                 .commentaire(l.getCommentaire())
+                .unique(l.isUnique())
                 .build());
         }
         revision = budgetRepository.save(revision);
@@ -591,6 +592,16 @@ public class BudgetService {
         for (LigneBudgetRequest l : lignes) {
             CompteOHADA compte = comptes.get(l.compteNumero().trim());
             BigDecimal[] mensuel = mensuel(l, debut, fin);
+            if (l.estUnique()) {
+                if (MoteurBudgetaire.section(compte.getNumero(), compte.getType()) == MoteurBudgetaire.Section.PRODUITS) {
+                    throw new IllegalArgumentException("Compte " + compte.getNumero() + " : seules les charges et les "
+                        + "acquisitions peuvent être uniques, pas les recettes.");
+                }
+                if (java.util.Arrays.stream(mensuel).filter(v -> v.signum() != 0).count() > 1) {
+                    throw new IllegalArgumentException("Compte " + compte.getNumero() + " : une acquisition ou charge unique "
+                        + "est prise une seule fois, dans un seul mois.");
+                }
+            }
             List<Integer> hors = MoteurBudgetaire.moisHorsPeriode(mensuel, debut, fin);
             if (!hors.isEmpty()) {
                 throw new IllegalArgumentException("Compte " + compte.getNumero() + " : le budget couvre « " + budget.libellePeriode()
@@ -606,6 +617,7 @@ public class BudgetService {
                 .mois(mois)
                 .montantPrevu(MoteurBudgetaire.total(mensuel))
                 .commentaire(vide(l.commentaire()))
+                .unique(l.estUnique())
                 .build());
         }
     }
@@ -624,6 +636,13 @@ public class BudgetService {
         }
         if (l.montantPrevu() == null) {
             throw new IllegalArgumentException("Compte " + l.compteNumero() + " : indiquez la ventilation mensuelle ou le montant de la période.");
+        }
+        if (l.estUnique()) {
+            // Unique sans mois précisé : tout le montant dans le premier mois de la période.
+            BigDecimal[] m = new BigDecimal[MoteurBudgetaire.MOIS];
+            java.util.Arrays.fill(m, BigDecimal.ZERO);
+            m[debut - 1] = l.montantPrevu().setScale(2, java.math.RoundingMode.HALF_UP);
+            return m;
         }
         return MoteurBudgetaire.repartirUniformement(l.montantPrevu(), debut, fin);
     }

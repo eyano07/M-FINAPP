@@ -20,6 +20,9 @@ interface LigneEdition {
   annuel: number | null
   mensuel: number[]
   mode: 'UNIFORME' | 'SAISONNALITE' | 'MANUEL'
+  /** Acquisition ou charge unique : tout le montant dans un seul mois ({@link moisUnique}), pris une seule fois. */
+  unique: boolean
+  moisUnique: number
   commentaire: string
   ouverte: boolean
   serviceId: number | null
@@ -65,7 +68,7 @@ let compteur = 0
 
 // Détection des modifications non enregistrées (avertissement avant de quitter la page).
 const instantane = ref('')
-const etatCourant = () => JSON.stringify([entete, lignes.value.map(l => [l.compteNumero, l.mensuel, l.commentaire, l.serviceId]), servicesDuBudget.value])
+const etatCourant = () => JSON.stringify([entete, lignes.value.map(l => [l.compteNumero, l.mensuel, l.commentaire, l.serviceId, l.unique]), servicesDuBudget.value])
 const modifie = computed(() => instantane.value !== '' && instantane.value !== etatCourant())
 const memoriserEtat = () => { instantane.value = etatCourant() }
 
@@ -125,6 +128,11 @@ function changerPeriode(duree: DureeBudget, periode: number) {
     entete.periode = periode
     for (const l of touchees) {
       l.annuel = total(l.mensuel)
+      if (l.unique) {
+        l.moisUnique = d
+        l.mensuel = montantDansLeMois(l.annuel, d)
+        continue
+      }
       l.mensuel = repartirUniformement(l.annuel, d, f)
       l.mode = 'UNIFORME'
     }
@@ -132,7 +140,7 @@ function changerPeriode(duree: DureeBudget, periode: number) {
   if (!touchees.length) { appliquer(); return }
   demanderConfirmation(
     'Changer la période du budget ?',
-    `${touchees.length} ligne(s) ont des montants hors de « ${libellePeriode(duree, periode, entete.exercice)} » : chacune garde son total, réparti à parts égales sur les mois de la nouvelle période.`,
+    `${touchees.length} ligne(s) ont des montants hors de « ${libellePeriode(duree, periode, entete.exercice)} » : chacune garde son total, réparti à parts égales sur les mois de la nouvelle période (une ligne unique passe au premier mois).`,
     'Changer la période',
     appliquer,
     () => { entete.duree = ancienne.duree; entete.periode = ancienne.periode },
@@ -195,7 +203,7 @@ const depensesDe = (id: number | null) => centimes(lignes.value.filter(l => l.se
 // Lignes
 // ---------------------------------------------------------------------------------------------
 function nouvelleLigne(section = 'CHARGES', serviceId: number | null = serviceActif.value): LigneEdition {
-  return { cle: ++compteur, compteNumero: null, compteLibelle: '', section, annuel: null, mensuel: Array(12).fill(0), mode: 'UNIFORME', commentaire: '', ouverte: false, serviceId }
+  return { cle: ++compteur, compteNumero: null, compteLibelle: '', section, annuel: null, mensuel: Array(12).fill(0), mode: 'UNIFORME', unique: false, moisUnique: debut.value, commentaire: '', ouverte: false, serviceId }
 }
 
 async function charger() {
@@ -223,6 +231,8 @@ async function charger() {
       annuel: Number(l.montantPrevu),
       mensuel: (l.mensuel || []).map((v: any) => Number(v)),
       mode: 'MANUEL',
+      unique: !!l.unique,
+      moisUnique: ((l.mensuel || []).findIndex((v: any) => Number(v) !== 0) + 1) || debut.value,
       commentaire: l.commentaire || '',
       ouverte: false,
       serviceId: l.serviceId ?? null,
@@ -299,9 +309,37 @@ function choisirCompte(l: LigneEdition, numero: string | null) {
 // ---------------------------------------------------------------------------------------------
 // Montants : période <-> mois
 // ---------------------------------------------------------------------------------------------
+/** Douze mois à zéro, sauf le mois {@code mois} (1 à 12) qui porte tout le montant. */
+function montantDansLeMois(montant: number, mois: number): number[] {
+  const m = Array(12).fill(0)
+  m[mois - 1] = centimes(Number(montant) || 0)
+  return m
+}
+
+/** Case « Acquisition ou charge unique » : tout le montant dans un seul mois, ou retour à la répartition. */
+function basculerUnique(l: LigneEdition, unique: boolean | null) {
+  l.unique = !!unique
+  l.annuel = total(l.mensuel)
+  if (l.unique) {
+    // Mois d'acquisition proposé : celui qui porte déjà le plus gros montant, sinon le premier mois de la période.
+    const max = Math.max(...l.mensuel.map(Number))
+    const i = l.mensuel.findIndex(v => Number(v) === max && max > 0)
+    l.moisUnique = i >= 0 && dansLaPeriode(i + 1, debut.value, fin.value) ? i + 1 : debut.value
+  } else {
+    l.mode = 'UNIFORME'
+  }
+  appliquerMode(l)
+}
+
+const moisUniqueItems = computed(() => moisDeSaisie.value.map(x => ({ value: x.i + 1, title: MOIS_LONGS[x.i] })))
+
 async function appliquerMode(l: LigneEdition) {
   avertissementRepartition.value = ''
   const montant = Number(l.annuel) || 0
+  if (l.unique) {
+    l.mensuel = montantDansLeMois(montant, l.moisUnique)
+    return
+  }
   if (l.mode === 'UNIFORME') {
     l.mensuel = repartirUniformement(montant, debut.value, fin.value)
   } else if (l.mode === 'SAISONNALITE') {
@@ -325,6 +363,7 @@ async function appliquerMode(l: LigneEdition) {
 
 function changerAnnuel(l: LigneEdition) {
   const montant = Number(l.annuel) || 0
+  if (l.unique) { appliquerMode(l); return }
   if (l.mode === 'MANUEL' && moisDeSaisie.value.length > 1) {
     const ancien = total(l.mensuel)
     if (montant === ancien) return
@@ -465,6 +504,8 @@ function appliquerProposition() {
         annuel: total(mensuel),
         mensuel,
         mode: 'MANUEL',
+        unique: false,
+        moisUnique: debut.value,
         commentaire: l.justification || '',
         ouverte: false,
         // Les recettes restent dans les lignes générales.
@@ -513,6 +554,7 @@ async function enregistrer() {
         mensuel: l.mensuel.map((v, i) => (dansLaPeriode(i + 1, debut.value, fin.value) ? centimes(Number(v) || 0) : 0)),
         commentaire: l.commentaire || null,
         serviceId: l.serviceId,
+        unique: l.unique,
       })),
     }
     const b = props.budgetId
@@ -732,7 +774,15 @@ async function enregistrer() {
                       <v-text-field v-model.number="l.annuel" type="number" min="0" density="compact" hide-details :aria-label="libelleMontant" class="eb-annuel" @change="changerAnnuel(l)" />
                     </td>
                     <td class="eb-col-mode">
-                      <v-select v-if="moisDeSaisie.length > 1" v-model="l.mode" :items="MODES" density="compact" hide-details aria-label="Mode de répartition" @update:model-value="appliquerMode(l)" />
+                      <template v-if="moisDeSaisie.length > 1">
+                        <v-select v-if="l.unique" v-model="l.moisUnique" :items="moisUniqueItems" density="compact" hide-details
+                          aria-label="Mois d'acquisition" prefix="En" @update:model-value="appliquerMode(l)" />
+                        <v-select v-else v-model="l.mode" :items="MODES" density="compact" hide-details aria-label="Mode de répartition" @update:model-value="appliquerMode(l)" />
+                        <v-checkbox v-if="s !== 'PRODUITS'" :model-value="l.unique" density="compact" hide-details color="primary" class="eb-unique"
+                          :label="s === 'INVESTISSEMENTS' ? 'Acquisition unique' : 'Charge unique'"
+                          title="Montant pris une seule fois pour tout le budget, dans le mois choisi (pas réparti sur les mois)"
+                          @update:model-value="(v: any) => basculerUnique(l, v)" />
+                      </template>
                       <span v-else class="text-caption text-medium-emphasis">Un seul mois</span>
                     </td>
                     <td v-for="(v, i) in valeursColonnes(l.mensuel)" :key="i" class="eb-col-num eb-montant">{{ fmtMontant(v) }}</td>
@@ -744,7 +794,11 @@ async function enregistrer() {
                   </tr>
                   <tr v-if="l.ouverte" class="eb-detail">
                     <td :colspan="4 + colonnes.length">
-                      <div v-if="moisDeSaisie.length > 1" class="eb-mois" :style="{ gridTemplateColumns: `repeat(${Math.min(12, moisDeSaisie.length)}, minmax(70px, 1fr))` }">
+                      <div v-if="moisDeSaisie.length > 1 && l.unique" class="eb-detail__bas">
+                        <span><v-icon icon="mdi-numeric-1-circle-outline" size="14" /> {{ s === 'INVESTISSEMENTS' ? 'Acquisition' : 'Charge' }} unique :
+                          <strong>{{ fmtMontant(total(l.mensuel)) }}</strong> pris une seule fois, en {{ MOIS_LONGS[l.moisUnique - 1].toLowerCase() }}.</span>
+                      </div>
+                      <div v-else-if="moisDeSaisie.length > 1" class="eb-mois" :style="{ gridTemplateColumns: `repeat(${Math.min(12, moisDeSaisie.length)}, minmax(70px, 1fr))` }">
                         <div v-for="x in moisDeSaisie" :key="x.m" class="eb-mois__case">
                           <label>{{ x.m }}</label>
                           <input type="number" min="0" step="0.01" :value="l.mensuel[x.i]" @change="(e: any) => changerMois(l, x.i, e.target.value)">
@@ -959,6 +1013,8 @@ async function enregistrer() {
 .eb-col-compte { min-width: 340px; }
 .eb-col-num { text-align: right; white-space: nowrap; width: 100px; }
 .eb-col-mode { min-width: 180px; width: 180px; }
+.eb-unique { margin-top: 2px; }
+.eb-unique :deep(.v-label) { font-size: 0.78rem; white-space: nowrap; }
 .eb-col-annuel { min-width: 160px; width: 160px; }
 .eb-annuel :deep(input) { text-align: right; font-variant-numeric: tabular-nums; }
 .eb-col-act { width: 92px; white-space: nowrap; text-align: right; }

@@ -55,6 +55,14 @@ public class LigneBudget {
     @Builder.Default
     private Map<Integer, BigDecimal> mois = new TreeMap<>();
 
+    /**
+     * Acquisition ou charge unique (V174) : le montant est pris une seule fois pour tout le budget, dans un seul mois,
+     * au lieu d'etre reparti sur les mois de la periode.
+     */
+    @Column(name = "montant_unique", nullable = false)
+    @Builder.Default
+    private boolean unique = false;
+
     /** Hypothese ou base de calcul de la ligne (ex. « 2 vehicules x 120 l/mois »). */
     @Column(length = 500)
     private String commentaire;
