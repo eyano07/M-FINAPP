@@ -30,6 +30,11 @@ useHead({ title: computed(() => (budget.value ? `Budget ${budget.value.reference
 const peutElaborer = computed(() => auth.hasAnyRole(['COMPTABLE', 'DFIN']))
 const estDfin = computed(() => auth.hasRole('DFIN'))
 const estDa = computed(() => auth.hasRole('DA'))
+/** DG (30/11/2026) : reçoit en copie les budgets envoyés au DA, en lecture seule ; seul le DA approuve. */
+const estDgLecture = computed(() => auth.hasRole('DG') && !auth.hasAnyRole(['DA', 'DFIN', 'COMPTABLE']))
+/** Simulation (V175) : brouillon de travail d'un budget envoyé au DA, hors circuit. */
+const estSimulation = computed(() => !!budget.value?.simulationDeId)
+const simulable = computed(() => ['SOUMIS', 'A_VERIFIER_DFIN'].includes(budget.value?.statut) && !estSimulation.value)
 // Application Android : les décisions du circuit seulement ; modifier, réviser, reprendre et supprimer se font sur le site.
 const surSite = !estApplicationMobile()
 
@@ -112,6 +117,7 @@ function graphiquesPourEcran() {
   for (const c of Object.values(ChartJS.instances)) c.resize()
 }
 onMounted(() => {
+  if (route.query.misAJour) succes.value = `Budget mis à jour depuis la simulation : il reste à approuver par le ${lDA.value}, le DG en a reçu une copie.`
   charger()
   parametresStore.charger()
   document.documentElement.classList.add('print-paysage')
@@ -135,6 +141,11 @@ const CONFIRMATIONS = computed<Record<string, { titre: string, texte: string, bo
   verifier: { titre: `Transmettre au ${lDA.value} ?`, texte: `Vous avez vérifié ce budget : il part chez le ${lDA.value} pour approbation.`, bouton: 'Transmettre au DA', couleur: 'orange' },
   demarrer: { titre: 'Mettre ce budget en exécution ?', texte: `Il contrôlera désormais les notes de frais de « ${budget.value?.libellePeriode || ''} » : toute dépense non budgétée ou en dépassement (y compris d’un service sur son enveloppe) sera signalée.`, bouton: 'Mettre en exécution', couleur: 'teal' },
   cloturer: { titre: 'Clôturer ce budget ?', texte: 'Il ne contrôlera plus les notes de frais et restera consultable.', bouton: 'Clôturer', couleur: 'brown' },
+  'appliquer-simulation': {
+    titre: `Mettre à jour ${budget.value?.simulationDeReference || 'le budget'} ?`,
+    texte: `Les lignes, l’intitulé et l’observation de la simulation remplacent ceux du budget envoyé au ${lDA.value}. Il reste à approuver par le ${lDA.value} (le DG en reçoit une copie) ; la simulation est ensuite supprimée.`,
+    bouton: 'Mettre à jour', couleur: 'deep-purple',
+  },
 }))
 const actionAConfirmer = ref('')
 function confirmerAction() {
@@ -152,8 +163,12 @@ async function transition(chemin: string, corps: any = {}) {
   succes.value = ''
   try {
     const b = await api<any>(`/budgets/${id.value}/${chemin}`, { method: 'POST', body: corps })
-    if (chemin === 'reviser') {
+    if (chemin === 'reviser' || chemin === 'simulation') {
       await navigateTo(`/budgets/${b.id}/modifier`)
+      return
+    }
+    if (chemin === 'appliquer-simulation') {
+      await navigateTo(`/budgets/${b.id}?misAJour=1`)
       return
     }
     succes.value = {
@@ -434,9 +449,24 @@ const classeEcart = (section: string, v: number) => {
         </ul>
       </v-alert>
 
+      <!-- Simulation d'un budget envoyé au DA (30/11/2026, V175) -->
+      <v-alert v-if="estSimulation" type="info" color="deep-purple" variant="tonal" icon="mdi-flask-outline" class="mb-4 no-print" border="start">
+        <div class="font-weight-bold mb-1">Simulation de <NuxtLink :to="`/budgets/${budget.simulationDeId}`">{{ budget.simulationDeReference }}</NuxtLink> — brouillon de travail, non soumis</div>
+        Modifiez-la librement : le budget envoyé au {{ lDA }} ne change pas. Une fois au point, « Mettre à jour le budget envoyé au {{ lDA }} »
+        remplace ses lignes ; il reste à approuver par le {{ lDA }}.
+        <div v-if="!['SOUMIS', 'A_VERIFIER_DFIN'].includes(budget.simulationDeStatut)" class="mt-1 text-error">
+          {{ budget.simulationDeReference }} n’attend plus d’approbation ({{ statutBudget(budget.simulationDeStatut).label.toLowerCase() }}) : cette simulation ne peut plus le mettre à jour, supprimez-la.
+        </div>
+      </v-alert>
+      <v-alert v-if="estDgLecture && ['SOUMIS', 'A_VERIFIER_DFIN'].includes(budget.statut)" type="info" variant="tonal" density="compact" icon="mdi-eye-outline" class="mb-4 no-print">
+        Copie pour information, en lecture seule : seul le {{ lDA }} approuve ce budget.
+      </v-alert>
+
       <v-card class="classroom-card pa-3 mb-4 no-print bs-actions">
         <v-btn v-if="surSite && peutElaborer && budget.statut === 'BROUILLON'" color="primary" variant="tonal" prepend-icon="mdi-pencil" :to="`/budgets/${id}/modifier`">Modifier</v-btn>
-        <v-btn v-if="peutElaborer && budget.statut === 'BROUILLON'" color="blue" prepend-icon="mdi-send" :loading="action === 'soumettre'" @click="actionAConfirmer = 'soumettre'">Soumettre au {{ estDfin ? lDA : lDFIN }}</v-btn>
+        <v-btn v-if="surSite && peutElaborer && simulable" color="deep-purple" variant="tonal" prepend-icon="mdi-flask-outline" :loading="action === 'simulation'" @click="transition('simulation')">Simuler une modification</v-btn>
+        <v-btn v-if="surSite && peutElaborer && estSimulation" color="deep-purple" prepend-icon="mdi-file-sync-outline" :loading="action === 'appliquer-simulation'" @click="actionAConfirmer = 'appliquer-simulation'">Mettre à jour le budget envoyé au {{ lDA }}</v-btn>
+        <v-btn v-if="peutElaborer && budget.statut === 'BROUILLON' && !estSimulation" color="blue" prepend-icon="mdi-send" :loading="action === 'soumettre'" @click="actionAConfirmer = 'soumettre'">Soumettre au {{ estDfin ? lDA : lDFIN }}</v-btn>
         <v-btn v-if="estDfin && budget.statut === 'A_VERIFIER_DFIN'" color="orange" prepend-icon="mdi-file-check-outline" :loading="action === 'verifier'" @click="actionAConfirmer = 'verifier'">Vérifier et transmettre au {{ lDA }}</v-btn>
         <v-btn v-if="estDfin && budget.statut === 'A_VERIFIER_DFIN'" color="error" variant="tonal" prepend-icon="mdi-close-octagon" @click="dialogueMotif = 'rejeter'">Rejeter</v-btn>
         <v-btn v-if="estDa && budget.statut === 'SOUMIS'" color="success" prepend-icon="mdi-check-decagram" @click="dialogueMotif = 'approuver'">Approuver</v-btn>

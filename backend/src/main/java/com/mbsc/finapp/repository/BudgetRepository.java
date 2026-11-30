@@ -31,4 +31,9 @@ public interface BudgetRepository extends JpaRepository<Budget, Long> {
     List<Budget> findByExerciceAndStatut(Integer exercice, StatutBudget statut);
 
     boolean existsByRevisionDeId(Long budgetId);
+
+    /** Simulations de budgets soumis (V175), les plus recentes d'abord. */
+    List<Budget> findBySimulationDeIsNotNullOrderByDateCreationDesc();
+
+    Optional<Budget> findFirstBySimulationDe_Id(Long budgetId);
 }

@@ -141,6 +141,8 @@ public final class AuditLibelles {
         r("POST", "/budgets/{}/cloturer", "Clôture d'un budget");
         r("POST", "/budgets/{}/reprendre", "Reprise d'un budget");
         r("POST", "/budgets/{}/reviser", "Révision d'un budget");
+        r("POST", "/budgets/{}/simulation", "Simulation d'un budget envoyé au DA");
+        r("POST", "/budgets/{}/appliquer-simulation", "Mise à jour d'un budget envoyé au DA depuis sa simulation");
         r("POST", "/services-budgetaires", "Création d'un service budgétaire");
         r("PUT", "/services-budgetaires/{}", "Modification d'un service budgétaire");
         r("PATCH", "/services-budgetaires/{}/actif", "Activation ou désactivation d'un service budgétaire");

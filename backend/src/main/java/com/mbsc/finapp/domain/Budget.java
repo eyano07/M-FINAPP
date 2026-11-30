@@ -90,6 +90,16 @@ public class Budget {
     @EqualsAndHashCode.Exclude
     private Budget revisionDe;
 
+    /**
+     * Simulation (V175) : brouillon de travail rattache au budget soumis qu'il simule ; null pour un vrai budget. Il ne
+     * suit pas le circuit et met a jour le budget soumis une fois au point.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "simulation_de_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Budget simulationDe;
+
     /** 0 pour la version initiale, puis 1, 2... a chaque revision. */
     @Column(name = "numero_revision", nullable = false)
     @Builder.Default

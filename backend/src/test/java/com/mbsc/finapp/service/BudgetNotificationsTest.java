@@ -122,8 +122,64 @@ class BudgetNotificationsTest {
         service.soumettre(10L);
 
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
-        verify(notifications).notifierBudget(any(), any(), any(), eq(TypeNotification.BUDGET_SOUMIS), any(), message.capture(), any());
+        verify(notifications).notifierBudget(eq(List.of(RoleType.DA)), any(), any(), eq(TypeNotification.BUDGET_SOUMIS), any(), message.capture(), any());
         assertThat(message.getValue()).startsWith("BUD-2026-000010 — Budget de décembre (Décembre 2026), révision n° 1 de BUD-2026-000009 :");
+    }
+
+    @Test
+    void le_dg_recoit_une_copie_du_budget_envoye_au_da() {
+        when(courant.requireUser()).thenReturn(dfin);
+        Budget b = budget(StatutBudget.BROUILLON);
+
+        service.soumettre(10L);
+
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(notifications).notifierBudget(eq(List.of(RoleType.DG)), isNull(), same(dfin), eq(TypeNotification.BUDGET_SOUMIS),
+            eq("Copie : budget à approuver"), message.capture(), same(b));
+        assertThat(message.getValue()).endsWith("Pour information : seul le DA approuve ce budget.");
+    }
+
+    @Test
+    void la_simulation_met_a_jour_le_budget_envoye_au_da() {
+        when(courant.requireUser()).thenReturn(comptable);
+        Budget b = budget(StatutBudget.SOUMIS);
+        when(budgets.findFirstBySimulationDe_Id(10L)).thenReturn(Optional.empty());
+        when(budgets.save(any(Budget.class))).thenAnswer(i -> {
+            Budget s = i.getArgument(0);
+            s.setId(11L);
+            when(budgets.findWithLignesById(11L)).thenReturn(Optional.of(s));
+            return s;
+        });
+
+        var sim = service.simuler(10L);
+        assertThat(sim.reference()).isEqualTo("BUD-2026-000010-SIM");
+        assertThat(sim.statut()).isEqualTo(StatutBudget.BROUILLON);
+        assertThat(sim.simulationDeId()).isEqualTo(10L);
+        assertThat(sim.lignes()).hasSize(2);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.soumettre(11L))
+            .isInstanceOf(com.mbsc.finapp.exception.TransitionInvalideException.class);
+
+        // La simulation garde une seule ligne : le budget soumis la reprend, reste chez le DA, et la simulation disparaît.
+        Budget simulation = budgets.findWithLignesById(11L).orElseThrow();
+        simulation.getLignes().removeIf(l -> l.getCompte().getNumero().equals("7011"));
+        var maj = service.appliquerSimulation(11L);
+
+        assertThat(maj.id()).isEqualTo(10L);
+        assertThat(maj.statut()).isEqualTo(StatutBudget.SOUMIS);
+        assertThat(b.getLignes()).hasSize(1);
+        verify(budgets).delete(same(simulation));
+        verify(notifications).notifierBudget(eq(List.of(RoleType.DA)), isNull(), same(comptable), eq(TypeNotification.BUDGET_SOUMIS),
+            eq("Budget mis à jour, à approuver"), any(), same(b));
+        verify(notifications).notifierBudget(eq(List.of(RoleType.DG)), isNull(), same(comptable), eq(TypeNotification.BUDGET_SOUMIS),
+            eq("Copie : budget mis à jour, à approuver"), any(), same(b));
+    }
+
+    @Test
+    void un_budget_approuve_ne_se_simule_pas() {
+        when(courant.requireUser()).thenReturn(comptable);
+        budget(StatutBudget.APPROUVE);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.simuler(10L))
+            .isInstanceOf(com.mbsc.finapp.exception.TransitionInvalideException.class);
     }
 
     @Test
