@@ -71,7 +71,8 @@ class MessagerieServiceTest {
         utilisateurs = mock(UserRepository.class);
         courant = mock(CurrentUserProvider.class);
         notifications = mock(NotificationService.class);
-        service = new MessagerieService(messages, conversations, lectures, utilisateurs, courant, notifications);
+        service = new MessagerieService(messages, conversations, lectures, utilisateurs, courant, notifications,
+            mock(MessagerieGroupeService.class));
 
         when(utilisateurs.findByActifTrueOrderByPrenomAscNomAsc()).thenReturn(List.of(alice, bruno, chloe));
         for (User u : List.of(alice, bruno, chloe, david)) {
@@ -269,5 +270,29 @@ class MessagerieServiceTest {
         verify(repo).save(n.capture());
         assertThat(n.getValue().getDestinataire()).isSameAs(chloe);
         assertThat(n.getValue().getLien()).isEqualTo("/messagerie");
+    }
+
+    // --- Mentions dans le fil général --------------------------------------------------------------------------------
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void une_mention_du_fil_notifie_l_agent_mentionne_a_son_nom() {
+        connecte(alice);
+        ArgumentCaptor<MessagerieMessage> enregistre = ArgumentCaptor.forClass(MessagerieMessage.class);
+
+        // Bruno est mentionné ; Chloé est demandée mais sa mention a été effacée du texte ; Alice ne se mentionne pas.
+        MessageResponse r = service.envoyerFil("@Bruno Kasongo tu valides ?", List.of(2L, 3L, 1L));
+
+        verify(messages).save(enregistre.capture());
+        assertThat(enregistre.getValue().getMentions()).extracting(User::getId).containsExactly(2L);
+        assertThat(r.mentions()).extracting(m -> m.nom()).containsExactly("Bruno Kasongo");
+        verify(notifications).notifierUtilisateur(eq(bruno), eq(TypeNotification.MESSAGE),
+            eq("Alice Mbuyi vous a mentionné dans le fil général"), eq("@Bruno Kasongo tu valides ?"),
+            eq(MessagerieService.LIEN_FIL), eq(null));
+        // Les autres reçoivent la notification ordinaire, sans Bruno (déjà prévenu) ni l'auteur.
+        ArgumentCaptor<Collection<User>> destinataires = ArgumentCaptor.forClass(Collection.class);
+        verify(notifications).notifierSansDoublon(destinataires.capture(), eq(TypeNotification.MESSAGE), any(), any(),
+            eq(MessagerieService.LIEN_FIL));
+        assertThat(destinataires.getValue()).extracting(User::getId).containsExactly(3L);
     }
 }

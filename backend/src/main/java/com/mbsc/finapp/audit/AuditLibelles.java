@@ -85,6 +85,12 @@ public final class AuditLibelles {
         r("POST", "/messagerie/fil/lu", "Fil général de la messagerie marqué comme lu");
         r("POST", "/messagerie/prives/{}", "Message privé envoyé à l'agent n° {0}");
         r("POST", "/messagerie/prives/{}/lu", "Conversation privée avec l'agent n° {0} marquée comme lue");
+        r("POST", "/messagerie/groupes", "Création d'un groupe de discussion");
+        r("PUT", "/messagerie/groupes/{}", "Modification du groupe de discussion n° {0}");
+        r("DELETE", "/messagerie/groupes/{}", "Suppression du groupe de discussion n° {0}");
+        r("POST", "/messagerie/groupes/{}/quitter", "Départ du groupe de discussion n° {0}");
+        r("POST", "/messagerie/groupes/{}/messages", "Message envoyé dans le groupe de discussion n° {0}");
+        r("POST", "/messagerie/groupes/{}/lu", "Groupe de discussion n° {0} marqué comme lu");
         r("POST", "/ia/suggestion-compte", "Suggestion de compte comptable par l'IA");
         r("POST", "/sync/batch", "Synchronisation d'opérations du poste de caisse");
 

@@ -68,6 +68,7 @@ public class MessagerieService {
     private final UserRepository utilisateurs;
     private final CurrentUserProvider courant;
     private final NotificationService notifications;
+    private final MessagerieGroupeService groupes;
 
     /** Lien des notifications d'une conversation privée, vu par le destinataire : la conversation avec l'auteur. */
     public static String lienPrive(Long auteurId) {
@@ -85,7 +86,9 @@ public class MessagerieService {
         return new MessagerieResumeResponse(
             dernierFil.isEmpty() ? null : MessageResponse.from(dernierFil.get(0)),
             nonLusFil(moi.getId()),
-            mesConversations(moi.getId()));
+            mesConversations(moi.getId()),
+            groupes.mesGroupes(moi.getId()),
+            MessagerieGroupeService.peutCreer(moi));
     }
 
     @Transactional(readOnly = true)
@@ -108,7 +111,8 @@ public class MessagerieService {
         Long moi = courant.requireUserId();
         long fil = nonLusFil(moi);
         long prives = messages.nonLusParConversation(moi).stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
-        return new NonLusResponse(fil, prives, fil + prives);
+        long deGroupes = groupes.nonLus(moi);
+        return new NonLusResponse(fil, prives, deGroupes, fil + prives + deGroupes);
     }
 
     private List<ConversationResponse> mesConversations(Long moi) {
@@ -148,14 +152,26 @@ public class MessagerieService {
 
     @Transactional
     public MessageResponse envoyerFil(String contenu) {
+        return envoyerFil(contenu, List.of());
+    }
+
+    /** Message du fil général ; les agents mentionnés (« @Prénom Nom ») reçoivent une notification à leur nom. */
+    @Transactional
+    public MessageResponse envoyerFil(String contenu, java.util.Collection<Long> mentions) {
         User moi = moiActif();
-        MessagerieMessage m = messages.save(MessagerieMessage.builder().auteur(moi).contenu(texte(contenu)).build());
+        String texte = texte(contenu);
+        List<User> actifs = utilisateurs.findByActifTrueOrderByPrenomAscNomAsc();
+        java.util.Set<User> mentionnes = MessagerieMentions.retenir(mentions, actifs, moi.getId(), texte);
+        MessagerieMessage m = messages.save(MessagerieMessage.builder().auteur(moi).contenu(texte)
+            .mentions(new java.util.LinkedHashSet<>(mentionnes)).build());
         if (m.getEnvoyeLe() == null) m.setEnvoyeLe(Instant.now());
         // Ses propres messages ne comptent jamais dans ses non-lus (nonLusFil exclut l'auteur).
         MessageResponse reponse = MessageResponse.from(m);
 
-        List<User> destinataires = utilisateurs.findByActifTrueOrderByPrenomAscNomAsc().stream()
-            .filter(u -> !u.getId().equals(moi.getId()))
+        MessagerieMentions.notifier(notifications, mentionnes, moi, "dans le fil général", texte, LIEN_FIL);
+        java.util.Set<Long> idsMentionnes = mentionnes.stream().map(User::getId).collect(Collectors.toSet());
+        List<User> destinataires = actifs.stream()
+            .filter(u -> !u.getId().equals(moi.getId()) && !idsMentionnes.contains(u.getId()))
             .toList();
         String nom = AgentResponse.nomAffiche(moi);
         notifications.notifierSansDoublon(destinataires, TypeNotification.MESSAGE, "Nouveau message dans le fil général",
@@ -298,14 +314,14 @@ public class MessagerieService {
         return avant == null ? Long.MAX_VALUE : avant;
     }
 
-    private static List<MessageResponse> chronologique(List<MessagerieMessage> plusRecentsDabord) {
+    static List<MessageResponse> chronologique(List<MessagerieMessage> plusRecentsDabord) {
         List<MessageResponse> liste = new ArrayList<>(plusRecentsDabord.stream().map(MessageResponse::from).toList());
         Collections.reverse(liste);
         return liste;
     }
 
     /** Exécute après la validation de la transaction (le message est alors lisible par les autres), sinon tout de suite. */
-    private static void apresCommit(Runnable action) {
+    static void apresCommit(Runnable action) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override

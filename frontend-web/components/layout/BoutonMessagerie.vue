@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useDisplay } from 'vuetify'
-import { useMessagerieStore, type Selection } from '~/stores/messagerie'
+import { useMessagerieStore, querySelection, type Selection } from '~/stores/messagerie'
 import { estApplicationMobile, routePermiseDansApplication } from '~/utils/applicationMobile'
 
 // Messagerie interne (29/11/2026) : bouton flottant en bas à droite de toutes les pages (site et applications
@@ -32,8 +32,7 @@ function basculer() {
   etat.value = etat.value === 'ouvert' ? 'reduit' : 'ouvert'
 }
 function agrandir() {
-  const s = selection.value
-  const query = s === null ? {} : s.type === 'fil' ? { canal: 'fil' } : { avec: String(s.agentId) }
+  const query = querySelection(selection.value)
   etat.value = 'ferme'
   void router.push({ path: '/messagerie', query })
 }
