@@ -122,6 +122,30 @@ class BudgetServiceReglesTest {
     }
 
     @Test
+    void une_acquisition_unique_est_prise_une_seule_fois_dans_son_mois() {
+        List<BigDecimal> mars = new ArrayList<>(Collections.nCopies(12, BigDecimal.ZERO));
+        mars.set(2, new BigDecimal("5000"));
+        BudgetResponse b = service.creer(new BudgetRequest("Budget 2026", 2026, null, List.of(
+            new LigneBudgetRequest("6011", mars, null, null, null, true),
+            new LigneBudgetRequest("6042", null, new BigDecimal("1200"), null, null, true)), null, null));
+        assertThat(b.lignes().get(0).unique()).isTrue();
+        assertThat(b.lignes().get(0).montantPrevu()).isEqualByComparingTo("5000");
+        // Sans mois precise : tout le montant dans le premier mois de la periode.
+        assertThat(b.lignes().get(1).mensuel().get(0)).isEqualByComparingTo("1200");
+        assertThat(b.lignes().get(1).mensuel().subList(1, 12)).allSatisfy(v -> assertThat(v).isEqualByComparingTo("0"));
+        assertThat(b.totalCharges()).isEqualByComparingTo("6200");
+    }
+
+    @Test
+    void une_ligne_unique_sur_deux_mois_est_refusee() {
+        List<BigDecimal> deuxMois = decembre("100");
+        deuxMois.set(0, new BigDecimal("50"));
+        assertThatThrownBy(() -> service.creer(new BudgetRequest("Budget 2026", 2026, null,
+            List.of(new LigneBudgetRequest("6011", deuxMois, null, null, null, true)), null, null)))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("un seul mois");
+    }
+
+    @Test
     void periode_invalide_refusee() {
         assertThatThrownBy(() -> service.creer(requete(DureeBudget.TRIMESTRIEL, 5, ligne("6011", null, decembre("10")))))
             .isInstanceOf(IllegalArgumentException.class)

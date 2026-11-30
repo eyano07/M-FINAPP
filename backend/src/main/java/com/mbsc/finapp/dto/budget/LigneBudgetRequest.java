@@ -30,5 +30,20 @@ public record LigneBudgetRequest(
     String commentaire,
 
     /** Service de la ligne (null : ligne generale). Seules les depenses se rattachent a un service. */
-    Long serviceId
-) {}
+    Long serviceId,
+
+    /**
+     * Acquisition ou charge unique : le montant est pris une seule fois, dans un seul mois de la periode (celui de
+     * {@code mensuel}, ou le premier mois de la periode a defaut). Null ou faux : ligne repartie sur les mois.
+     */
+    Boolean unique
+) {
+    /** Ligne repartie sur les mois (compatibilite). */
+    public LigneBudgetRequest(String compteNumero, List<BigDecimal> mensuel, BigDecimal montantPrevu, String commentaire, Long serviceId) {
+        this(compteNumero, mensuel, montantPrevu, commentaire, serviceId, null);
+    }
+
+    public boolean estUnique() {
+        return Boolean.TRUE.equals(unique);
+    }
+}
