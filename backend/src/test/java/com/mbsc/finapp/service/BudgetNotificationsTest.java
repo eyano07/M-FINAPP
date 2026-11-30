@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,8 +41,12 @@ class BudgetNotificationsTest {
     private NotificationService notifications;
     private BudgetService service;
 
-    private final User dfin = User.builder().id(7L).prenom("Brino").nom("Kalunga").email("dfin_bruno").actif(true).build();
-    private final User da = User.builder().id(8L).prenom("Ray").nom("Kalala").email("da@mbsc.cd").actif(true).build();
+    private final User dfin = User.builder().id(7L).prenom("Brino").nom("Kalunga").email("dfin_bruno").actif(true)
+        .roles(new java.util.HashSet<>(Set.of(com.mbsc.finapp.domain.Role.builder().nom(RoleType.DFIN).build()))).build();
+    private final User da = User.builder().id(8L).prenom("Ray").nom("Kalala").email("da@mbsc.cd").actif(true)
+        .roles(new java.util.HashSet<>(Set.of(com.mbsc.finapp.domain.Role.builder().nom(RoleType.DA).build()))).build();
+    private final User comptable = User.builder().id(9L).prenom("Chantal").nom("Tshibola").email("comptable@mbsc.cd").actif(true)
+        .roles(new java.util.HashSet<>(Set.of(com.mbsc.finapp.domain.Role.builder().nom(RoleType.COMPTABLE).build()))).build();
 
     @BeforeEach
     void preparer() {
@@ -73,6 +78,38 @@ class BudgetNotificationsTest {
             eq("Budget à approuver"), message.capture(), same(b));
         assertThat(message.getValue()).isEqualTo("BUD-2026-000010 — Budget de décembre (Décembre 2026) : 1 500,00 USD de dépenses "
             + "prévues, 4 000,00 USD de recettes, réparti par service. Soumis par Brino Kalunga.");
+    }
+
+    @Test
+    void la_soumission_du_comptable_part_chez_le_dfin_puis_le_da() {
+        when(courant.requireUser()).thenReturn(comptable);
+        Budget b = budget(StatutBudget.BROUILLON);
+
+        service.soumettre(10L);
+
+        assertThat(b.getStatut()).isEqualTo(StatutBudget.A_VERIFIER_DFIN);
+        verify(notifications).notifierBudget(eq(List.of(RoleType.DFIN)), isNull(), same(comptable), eq(TypeNotification.BUDGET_SOUMIS),
+            eq("Budget à vérifier"), any(), same(b));
+
+        when(courant.requireUser()).thenReturn(dfin);
+        service.verifier(10L);
+
+        assertThat(b.getStatut()).isEqualTo(StatutBudget.SOUMIS);
+        verify(notifications).notifierBudget(eq(List.of(RoleType.DA)), isNull(), same(dfin), eq(TypeNotification.BUDGET_SOUMIS),
+            eq("Budget à approuver"), any(), same(b));
+    }
+
+    @Test
+    void seul_le_dfin_rejette_un_budget_a_verifier() {
+        when(courant.requireUser()).thenReturn(da);
+        budget(StatutBudget.A_VERIFIER_DFIN);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.rejeter(10L, new ActionWorkflowRequest("Non")))
+            .isInstanceOf(com.mbsc.finapp.exception.TransitionInvalideException.class);
+
+        when(courant.requireUser()).thenReturn(dfin);
+        Budget b = budget(StatutBudget.A_VERIFIER_DFIN);
+        service.rejeter(10L, new ActionWorkflowRequest("Prix à revoir"));
+        assertThat(b.getStatut()).isEqualTo(StatutBudget.REJETE);
     }
 
     @Test

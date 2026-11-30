@@ -135,10 +135,13 @@ public class ProjetBudgetService {
         BudgetResponse budget = budgets.creer(new BudgetRequest("Projet " + p.nom(), r.exercice(),
             "Budget du projet " + p.code() + " (" + p.nom() + "), établi d'après la liste de besoins de la logistique.",
             lignes, duree, duree == DureeBudget.ANNUEL ? 1 : (r.periode() == null ? 1 : r.periode()), TypeBudget.SECONDAIRE));
+        // Créer le budget valide l'état de besoins : il part aussitôt dans le circuit (comptable -> DFIN, qui le vérifie ->
+        // DA, qui l'approuve -> DFIN, qui le met en exécution).
+        budget = budgets.soumettre(budget.id());
         jdbc.update("update projets set statut = 'BUDGETE', budget_id = ?, budgete_le = now(), motif_retour = null where id = ?",
             budget.id(), id);
         notifications.notifierRole(RoleType.LOGISTIQUE, TypeNotification.PROJET_BUDGETE, "Budget du projet créé",
-            p.code() + " — " + p.nom() + " : budget " + budget.reference() + " créé, à valider par le DA puis à exécuter par le DFIN.",
+            p.code() + " — " + p.nom() + " : budget " + budget.reference() + " créé et envoyé au DFIN, puis au DA pour approbation.",
             "/logistique/projets/" + id, null);
         return budget;
     }

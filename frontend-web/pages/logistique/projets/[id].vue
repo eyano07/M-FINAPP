@@ -33,6 +33,8 @@ const api = useApi()
 const auth = useAuthStore()
 const parametresStore = useParametresStore()
 const peutEcrire = computed(() => auth.hasRole('LOGISTIQUE'))
+// Comptable (ou DFIN) : valide l'état de besoins en créant le budget du projet (page Projets à budgéter).
+const peutBudgeter = computed(() => auth.hasAnyRole(['COMPTABLE', 'DFIN']))
 const detail = ref<Detail | null>(null)
 const tous = ref<Projet[]>([])
 const onglet = ref('stock')
@@ -203,6 +205,8 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
           <template v-if="detail.projet.description"> · {{ detail.projet.description }}</template></p>
       </div>
       <div class="d-flex flex-wrap ga-2 justify-end">
+        <v-btn v-if="peutBudgeter && detail.projet.statut === 'ENVOYE'" color="primary" variant="flat" rounded="lg"
+          prepend-icon="mdi-file-document-plus-outline" :to="`/budgets/projets?creer=${detail.projet.id}`">Créer le budget</v-btn>
         <v-btn variant="tonal" rounded="lg" prepend-icon="mdi-printer-outline" @click="imprimer">Imprimer</v-btn>
         <v-btn color="success" variant="tonal" rounded="lg" prepend-icon="mdi-file-excel-outline" :loading="exportEnCours" @click="exporter">Excel</v-btn>
         <v-btn v-if="peutEcrire && detail.projet.statut === 'BUDGETE'" variant="tonal" rounded="lg" prepend-icon="mdi-archive-outline" @click="cloturer">Clôturer</v-btn>

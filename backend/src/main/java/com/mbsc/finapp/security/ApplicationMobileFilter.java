@@ -48,7 +48,7 @@ public class ApplicationMobileFilter extends OncePerRequestFilter {
      * BudgetService vérifie le rôle et le statut.
      */
     public static final Pattern DECISIONS_BUDGET =
-        Pattern.compile("^/budgets/\\d+/(soumettre|approuver|rejeter|demarrer|cloturer)$");
+        Pattern.compile("^/budgets/\\d+/(soumettre|verifier|approuver|rejeter|demarrer|cloturer)$");
 
     /**
      * Caissier (17/11/2026) : encaisser et décaisser en caisse, en banque et en mobile money (opérations, achats,

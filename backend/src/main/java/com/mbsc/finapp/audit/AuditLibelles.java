@@ -134,6 +134,7 @@ public final class AuditLibelles {
         r("POST", "/budgets/proposition", "Demande d'une proposition de budget à l'IA");
         r("POST", "/budgets/repartition", "Calcul d'une répartition de budget");
         r("POST", "/budgets/{}/soumettre", "Soumission d'un budget");
+        r("POST", "/budgets/{}/verifier", "Vérification d'un budget par le DFIN (transmis au DA)");
         r("POST", "/budgets/{}/approuver", "Approbation d'un budget");
         r("POST", "/budgets/{}/rejeter", "Rejet d'un budget");
         r("POST", "/budgets/{}/demarrer", "Démarrage d'un budget");
