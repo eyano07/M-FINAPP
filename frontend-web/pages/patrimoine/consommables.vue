@@ -364,7 +364,9 @@ const noteCreee = ref<{ noteId: number, reference: string, montant: number, devi
           <v-alert v-if="form.erreur" type="error" variant="tonal" class="mb-3">{{ form.erreur }}</v-alert>
           <v-text-field v-model="form.libelle" label="Nom *" variant="outlined" density="comfortable" autofocus />
           <v-select v-model="form.type" :items="TYPES" label="Type *" variant="outlined" density="comfortable"
-            :disabled="!!form.id" :hint="form.id ? 'Le type fixe les comptes : il ne change plus après la création.' : `Compte de charge : sous-compte de ${TYPES.find(t => t.value === form.type)?.comptes} (fournitures non stockables)`"
+            :disabled="!!form.id" :hint="form.id ? 'Le type fixe les comptes : il ne change plus après la création.' : form.type === 'EAU' ? 'Compte de charge : le compte REGIDESO (sous 6051) s’il existe, sinon un nouveau sous-compte de 6051'
+              : form.type === 'ELECTRICITE' ? 'Compte de charge : le compte SNEL (sous 6052) s’il existe, sinon un nouveau sous-compte de 6052'
+              : `Compte de charge : sous-compte de ${TYPES.find(t => t.value === form.type)?.comptes} (fournitures non stockables)`"
             persistent-hint class="mb-3" />
           <v-row dense>
             <v-col cols="12" sm="6">
