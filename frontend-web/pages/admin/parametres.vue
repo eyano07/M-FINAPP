@@ -229,6 +229,7 @@ async function onLogoChoisi(e: Event) {
 
 <template>
   <div class="param-page">
+    <CommunOngletsRubrique rubrique="configuration" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Paramètres</h1>

@@ -24,7 +24,7 @@ export interface Rubrique {
   racines?: string[]
 }
 
-export type IdRubrique = 'tresorerie' | 'budgets' | 'livres' | 'etats' | 'finExercice' | 'catalogue' | 'entrepots' | 'stock' | 'patrimoine' | 'consommables'
+export type IdRubrique = 'tresorerie' | 'budgets' | 'livres' | 'etats' | 'finExercice' | 'catalogue' | 'entrepots' | 'stock' | 'patrimoine' | 'consommables' | 'comptes' | 'taux' | 'configuration'
 
 const BUDGET_TOUS = ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'CAISSIER']
 const COMPTA = ['ADMIN', 'DFIN', 'DG', 'COMPTABLE']
@@ -118,6 +118,30 @@ export const RUBRIQUES: Record<IdRubrique, Rubrique> = {
     onglets: [
       { titre: 'Consommables', court: 'Consommables', icone: 'mdi-package-variant', to: '/patrimoine/consommables', module: 'PATRIMOINE' },
       { titre: 'Sorties de consommables', court: 'Sorties', icone: 'mdi-package-variant-remove', to: '/patrimoine/sorties-consommables', module: 'PATRIMOINE' },
+    ],
+  },
+  // Administration (administrateur seul) : comptes et droits.
+  comptes: {
+    onglets: [
+      { titre: 'Utilisateurs', court: 'Utilisateurs', icone: 'mdi-account-group-outline', to: '/admin/users', roles: ['ADMIN'] },
+      { titre: 'Permissions', court: 'Permissions', icone: 'mdi-shield-key-outline', to: '/admin/permissions', roles: ['ADMIN'] },
+    ],
+  },
+  // Administration : taux.
+  taux: {
+    onglets: [
+      { titre: 'Taux de change', court: 'Taux de change', icone: 'mdi-currency-usd', to: '/admin/taux-change', roles: ['ADMIN'] },
+      { titre: 'Taux de TVA', court: 'Taux de TVA', icone: 'mdi-percent-outline', to: '/admin/taux-tva', roles: ['ADMIN'] },
+    ],
+  },
+  // Administration : paramètres de l'entreprise et de l'application.
+  configuration: {
+    onglets: [
+      { titre: 'Paramètres', court: 'Paramètres', icone: 'mdi-cog-outline', to: '/admin/parametres', roles: ['ADMIN'] },
+      { titre: 'Banques & Mobile Money', court: 'Banques & MM', icone: 'mdi-bank-outline', to: '/admin/etablissements', roles: ['ADMIN'] },
+      { titre: 'Intelligence artificielle', court: 'IA', icone: 'mdi-robot-outline', to: '/admin/ia', roles: ['ADMIN'] },
+      { titre: 'Facture normalisée (DGI)', court: 'Facture DGI', icone: 'mdi-receipt-text-check-outline', to: '/admin/facturation-normalisee', roles: ['ADMIN'] },
+      { titre: 'Modules', court: 'Modules', icone: 'mdi-view-grid-outline', to: '/admin/modules', roles: ['ADMIN'] },
     ],
   },
 }

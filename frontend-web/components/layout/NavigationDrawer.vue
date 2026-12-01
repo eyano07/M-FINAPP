@@ -74,6 +74,9 @@ const ongletsRubriques = {
   stock: useOngletsRubrique('stock'),
   patrimoine: useOngletsRubrique('patrimoine'),
   consommables: useOngletsRubrique('consommables'),
+  comptes: useOngletsRubrique('comptes'),
+  taux: useOngletsRubrique('taux'),
+  configuration: useOngletsRubrique('configuration'),
 } satisfies Record<IdRubrique, unknown>
 /** Entrée d'une rubrique à onglets : son lien suit les droits de l'agent (premier onglet qu'il peut ouvrir). */
 function entreeRubrique(title: string, icon: string, rubrique: IdRubrique, defaut: string, extra: Partial<NavItem> = {}): NavItem {
@@ -271,19 +274,15 @@ const hotellerieItems: NavItem[] = [
 ]
 
 const adminItems: NavItem[] = [
-  { title: 'Utilisateurs', icon: 'mdi-account-group-outline', to: '/admin/users', roles: ['ADMIN'] },
-  { title: 'Banques & Mobile Money', icon: 'mdi-bank-outline', to: '/admin/etablissements', roles: ['ADMIN'] },
-  { title: 'Taux de change', icon: 'mdi-currency-usd', to: '/admin/taux-change', roles: ['ADMIN'] },
-  { title: 'Taux de TVA', icon: 'mdi-percent-outline', to: '/admin/taux-tva', roles: ['ADMIN'] },
-  { title: 'Paramètres', icon: 'mdi-cog-outline', to: '/admin/parametres', roles: ['ADMIN'] },
-  { title: 'Intelligence artificielle', icon: 'mdi-robot-outline', to: '/admin/ia', roles: ['ADMIN'] },
-  { title: 'Facture normalisée (DGI)', icon: 'mdi-receipt-text-check-outline', to: '/admin/facturation-normalisee', roles: ['ADMIN'] },
+  // Rubriques à onglets (01/12/2026, composables/useRubriques.ts) : utilisateurs et permissions ; taux de change et
+  // de TVA ; paramètres, banques et mobile money, IA, facture normalisée et modules.
+  entreeRubrique('Utilisateurs et permissions', 'mdi-account-group-outline', 'comptes', '/admin/users'),
+  entreeRubrique('Taux de change et TVA', 'mdi-currency-usd', 'taux', '/admin/taux-change'),
+  entreeRubrique('Configuration', 'mdi-cog-outline', 'configuration', '/admin/parametres'),
   { title: "Journal d'audit", icon: 'mdi-clipboard-text-clock-outline', to: '/admin/audit', roles: ['ADMIN'] },
   { title: 'Messagerie (e-mails)', icon: 'mdi-email-fast-outline', to: '/admin/messagerie', roles: ['ADMIN'] },
-  { title: 'Modules', icon: 'mdi-view-grid-outline', to: '/admin/modules', roles: ['ADMIN'] },
   { title: 'Hôtellerie (PMS)', icon: 'mdi-bed-outline', to: '/admin/hotellerie', roles: ['ADMIN'], module: 'HOTELLERIE' },
   { title: 'Serveur local et synchronisation', icon: 'mdi-server-network', to: '/admin/synchronisation', roles: ['ADMIN'] },
-  { title: 'Permissions', icon: 'mdi-shield-key-outline', to: '/admin/permissions', roles: ['ADMIN'] },
   // Administrateur seul : l'import ecrit la tresorerie sans note de frais.
   { title: 'Importer un journal', icon: 'mdi-database-import-outline', to: '/admin/import-journal', roles: ['ADMIN'] },
 ]

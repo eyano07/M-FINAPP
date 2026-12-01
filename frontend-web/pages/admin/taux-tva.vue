@@ -118,6 +118,7 @@ function fmtDate(d: string) {
 
 <template>
   <div class="tva-page">
+    <CommunOngletsRubrique rubrique="taux" />
 
     <div class="page-head">
       <div>
