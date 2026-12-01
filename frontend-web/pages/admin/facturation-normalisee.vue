@@ -122,6 +122,7 @@ const fmtMontant = (n: number, d: string) => `${Number(n).toLocaleString('fr-FR'
 
 <template>
   <div class="fn-page">
+    <CommunOngletsRubrique rubrique="configuration" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Facture normalisée (DGI)</h1>

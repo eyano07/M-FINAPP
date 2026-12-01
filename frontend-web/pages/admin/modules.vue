@@ -142,6 +142,7 @@ async function appliquer(m: ModuleConfig, nouvelEtat: boolean) {
 
 <template>
   <div class="mod-page">
+    <CommunOngletsRubrique rubrique="configuration" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Modules</h1>

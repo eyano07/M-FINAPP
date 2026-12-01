@@ -216,6 +216,7 @@ const noteCreee = ref<{ noteId: number, reference: string, montant: number, devi
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="consommables" />
     <div class="page-head no-print">
       <div>
         <h1 class="page-title">Consommables</h1>

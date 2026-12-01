@@ -330,6 +330,7 @@ async function imprimerEtiquettes() {
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="patrimoine" />
     <div class="page-head no-print">
       <div>
         <h1 class="page-title">Biens et étiquettes</h1>

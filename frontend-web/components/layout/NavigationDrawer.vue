@@ -72,6 +72,11 @@ const ongletsRubriques = {
   catalogue: useOngletsRubrique('catalogue'),
   entrepots: useOngletsRubrique('entrepots'),
   stock: useOngletsRubrique('stock'),
+  patrimoine: useOngletsRubrique('patrimoine'),
+  consommables: useOngletsRubrique('consommables'),
+  comptes: useOngletsRubrique('comptes'),
+  taux: useOngletsRubrique('taux'),
+  configuration: useOngletsRubrique('configuration'),
 } satisfies Record<IdRubrique, unknown>
 /** Entrée d'une rubrique à onglets : son lien suit les droits de l'agent (premier onglet qu'il peut ouvrir). */
 function entreeRubrique(title: string, icon: string, rubrique: IdRubrique, defaut: string, extra: Partial<NavItem> = {}): NavItem {
@@ -174,15 +179,10 @@ const logistiqueItems: NavItem[] = [
   { title: 'Camions de minerais', icon: 'mdi-dump-truck', to: '/logistique/minerais', module: 'MINE', roles: LOGISTIQUE_HORS_CAISSIER },
 ]
 const patrimoineItems: NavItem[] = [
-  { title: 'Immobilisations', icon: 'mdi-office-building-cog-outline', to: '/patrimoine/immobilisations', module: 'PATRIMOINE' },
-  // Inventaire (19/11/2026) : biens relevés, codes à coller (étiquettes QR), valorisation par la logistique.
-  { title: 'Biens et étiquettes', icon: 'mdi-qrcode-scan', to: '/patrimoine/inventaire', module: 'PATRIMOINE' },
-  { title: "Fiche d'un bien (QR)", icon: 'mdi-qrcode', to: '/patrimoine/bien', module: 'PATRIMOINE' },
-  { title: 'Emplacements', icon: 'mdi-map-marker-multiple-outline', to: '/patrimoine/emplacements', module: 'PATRIMOINE' },
-  { title: 'Amortissements', icon: 'mdi-chart-timeline-variant-shimmer', to: '/patrimoine/amortissements', module: 'PATRIMOINE' },
-  { title: 'Consommables', icon: 'mdi-package-variant', to: '/patrimoine/consommables', module: 'PATRIMOINE' },
-  // Sorties de consommables (19/11/2026) : remises aux services, passées en charge automatiquement.
-  { title: 'Sorties de consommables', icon: 'mdi-package-variant-remove', to: '/patrimoine/sorties-consommables', module: 'PATRIMOINE' },
+  // Rubriques à onglets (01/12/2026, composables/useRubriques.ts) : immobilisations, biens et étiquettes QR, fiche
+  // d'un bien, emplacements et amortissements ; consommables et sorties de consommables (remises aux services).
+  entreeRubrique('Immobilisations et biens', 'mdi-office-building-cog-outline', 'patrimoine', '/patrimoine/immobilisations'),
+  entreeRubrique('Consommables', 'mdi-package-variant', 'consommables', '/patrimoine/consommables'),
   { title: 'Inventaire du patrimoine', icon: 'mdi-clipboard-check-outline', to: '/patrimoine/inventaires', module: 'PATRIMOINE' },
 ]
 const transportItems: NavItem[] = [
@@ -274,19 +274,15 @@ const hotellerieItems: NavItem[] = [
 ]
 
 const adminItems: NavItem[] = [
-  { title: 'Utilisateurs', icon: 'mdi-account-group-outline', to: '/admin/users', roles: ['ADMIN'] },
-  { title: 'Banques & Mobile Money', icon: 'mdi-bank-outline', to: '/admin/etablissements', roles: ['ADMIN'] },
-  { title: 'Taux de change', icon: 'mdi-currency-usd', to: '/admin/taux-change', roles: ['ADMIN'] },
-  { title: 'Taux de TVA', icon: 'mdi-percent-outline', to: '/admin/taux-tva', roles: ['ADMIN'] },
-  { title: 'Paramètres', icon: 'mdi-cog-outline', to: '/admin/parametres', roles: ['ADMIN'] },
-  { title: 'Intelligence artificielle', icon: 'mdi-robot-outline', to: '/admin/ia', roles: ['ADMIN'] },
-  { title: 'Facture normalisée (DGI)', icon: 'mdi-receipt-text-check-outline', to: '/admin/facturation-normalisee', roles: ['ADMIN'] },
+  // Rubriques à onglets (01/12/2026, composables/useRubriques.ts) : utilisateurs et permissions ; taux de change et
+  // de TVA ; paramètres, banques et mobile money, IA, facture normalisée et modules.
+  entreeRubrique('Utilisateurs et permissions', 'mdi-account-group-outline', 'comptes', '/admin/users'),
+  entreeRubrique('Taux de change et TVA', 'mdi-currency-usd', 'taux', '/admin/taux-change'),
+  entreeRubrique('Configuration', 'mdi-cog-outline', 'configuration', '/admin/parametres'),
   { title: "Journal d'audit", icon: 'mdi-clipboard-text-clock-outline', to: '/admin/audit', roles: ['ADMIN'] },
   { title: 'Messagerie (e-mails)', icon: 'mdi-email-fast-outline', to: '/admin/messagerie', roles: ['ADMIN'] },
-  { title: 'Modules', icon: 'mdi-view-grid-outline', to: '/admin/modules', roles: ['ADMIN'] },
   { title: 'Hôtellerie (PMS)', icon: 'mdi-bed-outline', to: '/admin/hotellerie', roles: ['ADMIN'], module: 'HOTELLERIE' },
   { title: 'Serveur local et synchronisation', icon: 'mdi-server-network', to: '/admin/synchronisation', roles: ['ADMIN'] },
-  { title: 'Permissions', icon: 'mdi-shield-key-outline', to: '/admin/permissions', roles: ['ADMIN'] },
   // Administrateur seul : l'import ecrit la tresorerie sans note de frais.
   { title: 'Importer un journal', icon: 'mdi-database-import-outline', to: '/admin/import-journal', roles: ['ADMIN'] },
 ]

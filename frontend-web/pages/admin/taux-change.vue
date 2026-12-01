@@ -78,6 +78,7 @@ function fmtDate(d: string) {
 
 <template>
   <div class="tc-page">
+    <CommunOngletsRubrique rubrique="taux" />
 
     <!-- ── Header ──────────────────────────────────────────── -->
     <div class="page-head">

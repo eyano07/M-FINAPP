@@ -108,6 +108,7 @@ const lieu = computed(() => bien.value?.emplacementNom || bien.value?.localisati
 
 <template>
   <div class="fiche-bien">
+    <CommunOngletsRubrique rubrique="patrimoine" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Fiche du bien</h1>

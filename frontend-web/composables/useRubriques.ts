@@ -24,7 +24,7 @@ export interface Rubrique {
   racines?: string[]
 }
 
-export type IdRubrique = 'tresorerie' | 'budgets' | 'livres' | 'etats' | 'finExercice' | 'catalogue' | 'entrepots' | 'stock'
+export type IdRubrique = 'tresorerie' | 'budgets' | 'livres' | 'etats' | 'finExercice' | 'catalogue' | 'entrepots' | 'stock' | 'patrimoine' | 'consommables' | 'comptes' | 'taux' | 'configuration'
 
 const BUDGET_TOUS = ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'CAISSIER']
 const COMPTA = ['ADMIN', 'DFIN', 'DG', 'COMPTABLE']
@@ -101,6 +101,47 @@ export const RUBRIQUES: Record<IdRubrique, Rubrique> = {
       { titre: 'État du stock', court: 'État du stock', icone: 'mdi-clipboard-list-outline', to: '/logistique/stock', module: 'LOGISTIQUE', roles: LOGISTIQUE_AVEC_RESTAURANT },
       { titre: 'Mouvements', court: 'Mouvements', icone: 'mdi-swap-horizontal-bold', to: '/logistique/mouvements', module: 'LOGISTIQUE', roles: LECTEURS_STOCK },
       { titre: 'Grand livre stock', court: 'Grand livre', icone: 'mdi-book-open-page-variant-outline', to: '/logistique/stock/grand-livre', module: 'LOGISTIQUE', roles: LECTEURS_STOCK },
+    ],
+  },
+  // Patrimoine : immobilisations, biens et étiquettes QR, fiche d'un bien, emplacements, amortissements.
+  patrimoine: {
+    onglets: [
+      { titre: 'Immobilisations', court: 'Immobilisations', icone: 'mdi-office-building-cog-outline', to: '/patrimoine/immobilisations', module: 'PATRIMOINE' },
+      { titre: 'Biens et étiquettes', court: 'Biens', icone: 'mdi-qrcode-scan', to: '/patrimoine/inventaire', module: 'PATRIMOINE' },
+      { titre: "Fiche d'un bien (QR)", court: 'Fiche (QR)', icone: 'mdi-qrcode', to: '/patrimoine/bien', module: 'PATRIMOINE' },
+      { titre: 'Emplacements', court: 'Emplacements', icone: 'mdi-map-marker-multiple-outline', to: '/patrimoine/emplacements', module: 'PATRIMOINE' },
+      { titre: 'Amortissements', court: 'Amortissements', icone: 'mdi-chart-timeline-variant-shimmer', to: '/patrimoine/amortissements', module: 'PATRIMOINE' },
+    ],
+  },
+  // Patrimoine : consommables et leurs sorties vers les services.
+  consommables: {
+    onglets: [
+      { titre: 'Consommables', court: 'Consommables', icone: 'mdi-package-variant', to: '/patrimoine/consommables', module: 'PATRIMOINE' },
+      { titre: 'Sorties de consommables', court: 'Sorties', icone: 'mdi-package-variant-remove', to: '/patrimoine/sorties-consommables', module: 'PATRIMOINE' },
+    ],
+  },
+  // Administration (administrateur seul) : comptes et droits.
+  comptes: {
+    onglets: [
+      { titre: 'Utilisateurs', court: 'Utilisateurs', icone: 'mdi-account-group-outline', to: '/admin/users', roles: ['ADMIN'] },
+      { titre: 'Permissions', court: 'Permissions', icone: 'mdi-shield-key-outline', to: '/admin/permissions', roles: ['ADMIN'] },
+    ],
+  },
+  // Administration : taux.
+  taux: {
+    onglets: [
+      { titre: 'Taux de change', court: 'Taux de change', icone: 'mdi-currency-usd', to: '/admin/taux-change', roles: ['ADMIN'] },
+      { titre: 'Taux de TVA', court: 'Taux de TVA', icone: 'mdi-percent-outline', to: '/admin/taux-tva', roles: ['ADMIN'] },
+    ],
+  },
+  // Administration : paramètres de l'entreprise et de l'application.
+  configuration: {
+    onglets: [
+      { titre: 'Paramètres', court: 'Paramètres', icone: 'mdi-cog-outline', to: '/admin/parametres', roles: ['ADMIN'] },
+      { titre: 'Banques & Mobile Money', court: 'Banques & MM', icone: 'mdi-bank-outline', to: '/admin/etablissements', roles: ['ADMIN'] },
+      { titre: 'Intelligence artificielle', court: 'IA', icone: 'mdi-robot-outline', to: '/admin/ia', roles: ['ADMIN'] },
+      { titre: 'Facture normalisée (DGI)', court: 'Facture DGI', icone: 'mdi-receipt-text-check-outline', to: '/admin/facturation-normalisee', roles: ['ADMIN'] },
+      { titre: 'Modules', court: 'Modules', icone: 'mdi-view-grid-outline', to: '/admin/modules', roles: ['ADMIN'] },
     ],
   },
 }

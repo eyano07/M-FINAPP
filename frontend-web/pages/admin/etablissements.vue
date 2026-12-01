@@ -113,6 +113,7 @@ const fmtUSD = (usd: number) =>
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="configuration" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Banques &amp; Mobile Money</h1>

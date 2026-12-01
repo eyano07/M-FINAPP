@@ -235,6 +235,7 @@ async function enregistrerFiche() {
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="patrimoine" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Immobilisations</h1>

@@ -98,6 +98,7 @@ const restant = computed(() => plan.value.filter(l => !l.comptabilise).length)
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="patrimoine" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Amortissements</h1>

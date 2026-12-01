@@ -261,6 +261,7 @@ const roleColor: Record<string, string> = {
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="comptes" />
     <!-- ── En-tête ───────────────────────────────────────────────────── -->
     <div class="page-head">
       <div>

@@ -148,6 +148,7 @@ async function modifier(role: string, module: string, niveau: string) {
 
 <template>
   <div class="perm-page">
+    <CommunOngletsRubrique rubrique="comptes" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Permissions</h1>

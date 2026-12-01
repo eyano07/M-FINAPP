@@ -152,6 +152,7 @@ const anthropic = computed(() => fournisseurs.value.find(f => f.id === 'anthropi
 
 <template>
   <div class="ia-page">
+    <CommunOngletsRubrique rubrique="configuration" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Intelligence artificielle</h1>
