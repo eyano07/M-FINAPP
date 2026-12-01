@@ -102,6 +102,14 @@ public class ProjetBudgetService {
         if (articles.isEmpty()) {
             throw new IllegalArgumentException("Ce projet n'a aucun besoin.");
         }
+        // Audit du 01/12/2026 : la logistique peut modifier la liste tant que le budget n'est pas créé ; si elle l'a fait
+        // pendant que le comptable préparait le budget, ses choix (comptes, prix) portaient sur l'ancienne liste et étaient
+        // ignorés sans le dire. Le comptable recharge plutôt la liste à jour.
+        java.util.Set<Long> actuels = articles.stream().map(ProjetService.Article::id).collect(java.util.stream.Collectors.toSet());
+        if (!choix.isEmpty() && !choix.keySet().equals(actuels)) {
+            throw new TransitionInvalideException("La logistique a modifié la liste de besoins de " + p.code()
+                + " pendant la préparation du budget : rechargez la page pour partir de la liste à jour.");
+        }
 
         List<LigneBudgetRequest> lignes = new ArrayList<>();
         for (ProjetService.Article a : articles) {

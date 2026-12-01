@@ -42,7 +42,7 @@ public class ProjetStockService {
     @Transactional
     public void apresPaiementInterne(NoteFrais note, User auteur, BigDecimal taux) {
         for (LigneNoteFrais l : note.getLignes()) {
-            entrerAchat(note, l, taux, auteur == null ? null : ProjetService.nom(auteur));
+            entrerAchat(note, l, taux, auteur == null ? null : ProjetService.nom(auteur), LocalDate.now(com.mbsc.finapp.config.FuseauEntreprise.ZONE));
         }
     }
 
@@ -102,14 +102,16 @@ public class ProjetStockService {
             NoteFrais note = notes.findById(id).orElse(null);
             if (note == null) continue;
             BigDecimal taux = tauxDuPaiement(note.getId());
+            // Audit du 01/12/2026 : l'achat est daté de son paiement, pas du jour de la synchronisation.
+            LocalDate paiement = dateDuPaiement(note.getId());
             for (LigneNoteFrais l : note.getLignes()) {
-                entrerAchat(note, l, taux, "Synchronisation");
+                entrerAchat(note, l, taux, "Synchronisation", paiement);
             }
         }
         return compterAchats() - avant;
     }
 
-    private void entrerAchat(NoteFrais note, LigneNoteFrais l, BigDecimal taux, String auteur) {
+    private void entrerAchat(NoteFrais note, LigneNoteFrais l, BigDecimal taux, String auteur, LocalDate date) {
         CompteOHADA compte = l.getCompteImputation();
         if (compte == null || l.isAchatMarchandise() || !ComptesProjetService.estCompteProjet(compte.getLibelle())) {
             return;
@@ -131,7 +133,7 @@ public class ProjetStockService {
             insert into projet_mouvements (article_id, date_mouvement, type, quantite, montant_usd, note_id, ligne_note_id, commentaire, auteur)
             values (?, ?, 'ACHAT', ?, ?, ?, ?, ?, ?)
             on conflict (ligne_note_id) where type = 'ACHAT' do nothing
-            """, articleId, LocalDate.now(com.mbsc.finapp.config.FuseauEntreprise.ZONE), quantite, montant, note.getId(), l.getId(),
+            """, articleId, date, quantite, montant, note.getId(), l.getId(),
             "Achat payé — " + note.getReference(), auteur);
         if (n > 0) {
             log.info("Stock projet : achat {} ({} USD, qté {}) entré sur l'article {}", note.getReference(), montant, quantite, articleId);
@@ -153,6 +155,19 @@ public class ProjetStockService {
             where taux_journalier is not null limit 1
             """, (rs, i) -> rs.getBigDecimal(1), noteId, noteId, noteId).stream().findFirst()
             .orElseGet(conversion::tauxCourant);
+    }
+
+    /** Jour du paiement (horodatage enregistré par Hibernate, relu en Instant puis ramené au fuseau de l'entreprise). */
+    private LocalDate dateDuPaiement(Long noteId) {
+        return jdbc.query("""
+            select min(d) from (
+              select date_operation as d from transactions_caisse where note_id = ? and sens = 'DECAISSEMENT'
+              union all select date_operation from transactions_bancaires where note_id = ? and sens = 'DECAISSEMENT'
+              union all select date_operation from transactions_mobile_money where note_id = ? and sens = 'DECAISSEMENT') t
+            """, (rs, i) -> rs.getTimestamp(1), noteId, noteId, noteId).stream()
+            .filter(java.util.Objects::nonNull).findFirst()
+            .map(t -> t.toInstant().atZone(com.mbsc.finapp.config.FuseauEntreprise.ZONE).toLocalDate())
+            .orElseGet(() -> LocalDate.now(com.mbsc.finapp.config.FuseauEntreprise.ZONE));
     }
 
     private int compterAchats() {

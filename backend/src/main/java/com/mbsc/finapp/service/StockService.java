@@ -354,6 +354,12 @@ public class StockService {
             exigerMarchandise(article);
             exigerHorsModuleDedie(article);
             BigDecimal cout = l.coutUnitaire() == null ? BigDecimal.ZERO : l.coutUnitaire();
+            // Audit du 01/12/2026 : une entrée sans coût diluait le coût moyen du stock (sorties suivantes sous-évaluées).
+            // Seul un consommable suivi en quantités (sans compte de stock) entre sans valeur.
+            if (req.type() == TypeMouvementStock.ENTREE && cout.signum() <= 0 && !suiviHorsComptabilite(article)) {
+                throw new IllegalArgumentException("Article " + article.getCode() + " : une entrée en stock doit avoir un coût "
+                    + "unitaire supérieur à zéro (sinon le coût moyen du stock serait faussé).");
+            }
             mouvement.addLigne(LigneMouvementStock.builder()
                 .article(article)
                 .entrepotSource(chargerEntrepotOuNull(l.entrepotSourceId()))
@@ -378,6 +384,7 @@ public class StockService {
                 "Seul un mouvement BROUILLON peut être validé (état actuel : " + mouvement.getStatut() + ")");
         }
 
+        exigerChronologie(mouvement);
         List<EcritureGrandLivre> ecrituresCompta = new ArrayList<>();
         for (LigneMouvementStock ligne : mouvement.getLignes()) {
             appliquerLigne(mouvement, ligne, ecrituresCompta);
@@ -1361,6 +1368,30 @@ public class StockService {
                     if (l.entrepotSourceId().equals(l.entrepotCibleId())) {
                         throw new IllegalArgumentException("Les entrepôts source et cible doivent être différents");
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Audit du 01/12/2026 : un mouvement est valorisé au coût moyen du moment de sa validation. Daté avant le dernier
+     * mouvement déjà passé sur le même article et entrepôt, il s'insérerait dans le passé avec un coût et des quantités
+     * « après » qui ne correspondent pas à cette date ; daté dans le futur, il anticiperait le stock. Les deux sont refusés.
+     */
+    private void exigerChronologie(MouvementStock mouvement) {
+        LocalDate date = mouvement.getDateMouvement();
+        LocalDate aujourdhui = LocalDate.now(com.mbsc.finapp.config.FuseauEntreprise.ZONE);
+        if (date.isAfter(aujourdhui)) {
+            throw new IllegalArgumentException("Le mouvement " + mouvement.getReference() + " est daté du " + date
+                + ", dans le futur : datez-le au plus tard d'aujourd'hui.");
+        }
+        for (LigneMouvementStock ligne : mouvement.getLignes()) {
+            for (Entrepot e : java.util.Arrays.asList(ligne.getEntrepotSource(), ligne.getEntrepotCible())) {
+                if (e == null) continue;
+                LocalDate derniere = stockGrandLivreRepository.derniereDate(ligne.getArticle().getId(), e.getId());
+                if (derniere != null && date.isBefore(derniere)) {
+                    throw new IllegalArgumentException("L'article " + ligne.getArticle().getCode() + " a déjà un mouvement du "
+                        + derniere + " dans l'entrepôt " + e.getCode() + " : datez ce mouvement au plus tôt de ce jour-là.");
                 }
             }
         }

@@ -76,9 +76,12 @@ public class BudgetService {
     static final String APPROBATION = "hasRole('DA')";
     static final String EXECUTION = "hasRole('DFIN')";
 
-    /** Revisions encore en cours : une seule a la fois pour un meme budget. */
-    private static final EnumSet<StatutBudget> REVISION_EN_COURS =
-        EnumSet.of(StatutBudget.BROUILLON, StatutBudget.SOUMIS, StatutBudget.APPROUVE);
+    /**
+     * Revisions encore en cours : une seule a la fois pour un meme budget. Audit du 01/12/2026 : y compris celle qui attend
+     * la verification du DFIN, et celle qui a ete rejetee (elle peut etre reprise) : a supprimer avant d'en ouvrir une autre.
+     */
+    private static final EnumSet<StatutBudget> REVISION_EN_COURS = EnumSet.of(StatutBudget.BROUILLON,
+        StatutBudget.A_VERIFIER_DFIN, StatutBudget.SOUMIS, StatutBudget.APPROUVE, StatutBudget.REJETE);
     /** Budgets mis en execution (meme remplaces ou clotures depuis) : leurs depassements ont un sens. */
     private static final EnumSet<StatutBudget> EXECUTES =
         EnumSet.of(StatutBudget.EN_EXECUTION, StatutBudget.REMPLACE, StatutBudget.CLOTURE);
@@ -303,6 +306,12 @@ public class BudgetService {
         if (budget.getStatut() != StatutBudget.BROUILLON && budget.getStatut() != StatutBudget.REJETE) {
             throw new TransitionInvalideException("Seul un budget en brouillon ou rejeté peut être supprimé (état actuel : "
                 + budget.getStatut() + ").");
+        }
+        // Budget d'un projet (audit du 01/12/2026) : le projet revient « envoyé au comptable », qui peut recréer son budget
+        // (et la logistique corriger ses besoins) ; sans cela, la suppression échouait sur la clé du projet.
+        int projets = budgetRepository.detacherDesProjets(id);
+        if (projets > 0) {
+            log.info("Budget {} supprimé : {} projet(s) revenu(s) à budgéter", budget.getReference(), projets);
         }
         budgetRepository.delete(budget);
         log.info("Budget supprime [{}]", budget.getReference());
@@ -532,8 +541,12 @@ public class BudgetService {
         }
         User approbateur = currentUser.requireUser();
         budget.setStatut(StatutBudget.REJETE);
-        budget.setApprouvePar(approbateur);
-        budget.setMotifRejet(action.commentaire().trim());
+        // Audit du 01/12/2026 : un rejet n'est pas une approbation (« Approuvé par » restait rempli, et au nom du DFIN pour
+        // un rejet à la vérification) ; l'auteur du rejet figure dans le motif.
+        budget.setApprouvePar(null);
+        budget.setDateApprobation(null);
+        budget.setMotifRejet(action.commentaire().trim() + " (rejeté par " + nom(approbateur)
+            + (aVerifier ? ", DFIN, à la vérification" : ", DA") + ")");
         log.info("Budget {} rejete", budget.getReference());
         notifications.notifierBudget(List.of(RoleType.DFIN), budget.getElaborePar(), approbateur, TypeNotification.BUDGET_REJETE,
             "Budget rejeté", designation(budget) + " rejeté par " + nom(approbateur) + " : " + action.commentaire().trim(),
@@ -608,8 +621,8 @@ public class BudgetService {
     public BudgetResponse reviser(Long id) {
         Budget budget = charger(id);
         exigerEtat(budget, StatutBudget.EN_EXECUTION, "réviser");
-        boolean revisionEnCours = budgetRepository.findAllByOrderByExerciceDescDateCreationDesc().stream()
-            .anyMatch(b -> b.getRevisionDe() != null && b.getRevisionDe().getId().equals(id) && REVISION_EN_COURS.contains(b.getStatut()));
+        boolean revisionEnCours = budgetRepository.findByRevisionDe_Id(id).stream()
+            .anyMatch(b -> REVISION_EN_COURS.contains(b.getStatut()));
         if (revisionEnCours) {
             throw new TransitionInvalideException("Une révision de ce budget est déjà en cours : terminez-la ou supprimez-la d'abord.");
         }

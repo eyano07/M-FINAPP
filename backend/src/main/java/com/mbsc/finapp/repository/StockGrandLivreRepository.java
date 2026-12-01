@@ -25,4 +25,9 @@ public interface StockGrandLivreRepository extends JpaRepository<StockGrandLivre
                                      @Param("entrepotId") Long entrepotId,
                                      @Param("du") LocalDate du,
                                      @Param("au") LocalDate au);
+
+    /** Date de la dernière écriture du grand livre de stock de cet article dans cet entrepôt (null : aucune). */
+    @Query("select max(g.dateEcriture) from StockGrandLivre g where g.article.id = :articleId and g.entrepot.id = :entrepotId")
+    java.time.LocalDate derniereDate(@org.springframework.data.repository.query.Param("articleId") Long articleId,
+                                     @org.springframework.data.repository.query.Param("entrepotId") Long entrepotId);
 }

@@ -36,4 +36,13 @@ public interface BudgetRepository extends JpaRepository<Budget, Long> {
     List<Budget> findBySimulationDeIsNotNullOrderByDateCreationDesc();
 
     Optional<Budget> findFirstBySimulationDe_Id(Long budgetId);
+
+    /**
+     * Budget d'un projet supprimé (brouillon ou rejeté) : le projet revient « envoyé au comptable », sans budget, pour que le
+     * comptable recrée le budget et que la logistique puisse encore corriger ses besoins.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query(nativeQuery = true, value =
+        "update projets set budget_id = null, statut = 'ENVOYE', budgete_le = null where budget_id = :budgetId")
+    int detacherDesProjets(@org.springframework.data.repository.query.Param("budgetId") Long budgetId);
 }
