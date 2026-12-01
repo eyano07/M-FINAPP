@@ -90,6 +90,7 @@ const fmtTaux = (t: number) => new Intl.NumberFormat('fr-FR', { maximumFractionD
 
 <template>
   <div>
+    <CaisseOngletsTresorerie />
     <div class="page-head">
       <div>
         <h1 class="page-title">Journal de caisse</h1>

@@ -4,6 +4,7 @@ import { useAuthStore, ROLES_RESTAURANT_BAR, ROLES_RESTAURANT_COMPLET, ROLES_RES
 import { usePermissionsStore, type ModuleMetier, type NiveauPermission } from '~/stores/permissions'
 import { useParametresStore } from '~/stores/parametres'
 import { useMessagerieStore } from '~/stores/messagerie'
+import { useOngletsTresorerie, RACINES_TRESORERIE } from '~/composables/useOngletsTresorerie'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void }>()
@@ -31,6 +32,8 @@ interface NavItem {
   essentiel?: boolean
   /** Lien montré seulement dans l'application Android (le site l'offre dans le menu du compte). */
   application?: boolean
+  /** Entrée « Trésorerie » : visible si au moins un de ses onglets l'est. */
+  tresorerie?: boolean
 }
 
 /**
@@ -59,6 +62,7 @@ const NON_DIRECTEUR = ['ADMIN', 'DG', 'DA', 'DFIN', 'CAISSIER', 'COMPTABLE']
 // son propre tableau de bord) - a mettre a jour si un nouveau role est ajoute.
 const AVEC_NOTES_FRAIS = ['ADMIN', 'DG', 'DA', 'DFIN', 'DIRECTEUR', 'CAISSIER', 'COMPTABLE', 'GEST_PATRIMOINE', 'RESP_RESTAURANT', 'RESP_CUISINE', 'RESP_BAR']
 const applicationMobile = estApplicationMobile()
+const ongletsTresorerie = useOngletsTresorerie()
 
 const items: NavItem[] = [
   { title: 'Tableau de bord', icon: 'mdi-view-dashboard-outline', to: '/dashboard', roles: NON_DIRECTEUR },
@@ -73,18 +77,15 @@ const items: NavItem[] = [
   { title: 'Papier à en-tête', icon: 'mdi-printer-outline', to: '/papier-entete' },
   // Application Android : son profil (nom, photo, mot de passe, double authentification) à portée de main.
   { title: 'Mon profil', icon: 'mdi-account-cog-outline', to: '/profil', application: true },
-  // Le comptable consulte la tresorerie (journal/grand livre/balance) mais
-  // n'opere pas la caisse (encaissement/decaissement direct) : cet ecran-ci
-  // reste reserve aux roles qui en avaient deja l'usage.
-  // Ecrans d'operation (encaissement/decaissement : Caisse, Banque, Mobile Money), pas de
-  // consultation : reserves au CAISSIER, le seul role que le serveur autorise a operer.
-  // L'administrateur consulte les journaux, le grand livre et la balance, il n'encaisse ni ne decaisse.
-  { title: 'Caisse', icon: 'mdi-cash-register', to: '/caisse', module: 'CAISSE', niveau: 'ECRITURE', roles: ['CAISSIER'] },
-  { title: 'Journal de caisse', icon: 'mdi-notebook-outline', to: '/caisse/journal', module: 'CAISSE' },
-  { title: 'Banque', icon: 'mdi-bank', to: '/banque', module: 'BANQUE', roles: ['CAISSIER'] },
-  { title: 'Journal de banque', icon: 'mdi-notebook-outline', to: '/banque/journal', module: 'BANQUE' },
-  { title: 'Mobile Money', icon: 'mdi-cellphone', to: '/mobile-money', module: 'MOBILE_MONEY', roles: ['CAISSIER'] },
-  { title: 'Journal de mobile money', icon: 'mdi-notebook-outline', to: '/mobile-money/journal', module: 'MOBILE_MONEY' },
+  // Trésorerie (01/12/2026) : une seule entrée ; caisse, banque, mobile money et leurs journaux sont des onglets en haut
+  // de ces pages (composables/useOngletsTresorerie.ts). Elle mène au premier onglet permis : l'écran de caisse pour le
+  // caissier, le journal de caisse pour les rôles qui consultent seulement.
+  {
+    title: 'Trésorerie',
+    icon: 'mdi-cash-multiple',
+    get to() { return ongletsTresorerie.value[0]?.to ?? '/caisse/journal' },
+    tresorerie: true,
+  },
   // Les anciens écrans « Grand Livre » et « Balance » (/grand-livre, /balance) ont été retirés le 15/11/2026 : ils
   // doublaient « GL par compte » et « Balance de vérification » de la rubrique Comptabilité.
   // Budgets : le caissier les consulte en lecture seule (26/11/2026) ; seuls le comptable, le DFIN et le DA y agissent.
@@ -297,7 +298,16 @@ const adminItems: NavItem[] = [
  * qu'un module etait declare, ce qui affichait des entrees de menu dont
  * chaque page renvoyait un 403.
  */
+/** Entrée regroupant des onglets : active sur toutes leurs pages (Budgets, Trésorerie). */
+function sousRubriqueActive(item: NavItem) {
+  const p = route.path
+  if (item.to === '/budgets') return p.startsWith('/budgets/')
+  if (item.tresorerie) return RACINES_TRESORERIE.some(r => p === r || p.startsWith(r + '/'))
+  return false
+}
+
 function visible(item: NavItem) {
+  if (item.tresorerie) return ongletsTresorerie.value.length > 0
   if (item.application && !applicationMobile) return false
   // Application Android : le tableau de bord, les notes de frais et la comptabilité (consultation) ; pour le caissier,
   // en plus la trésorerie, la vente, les clients et les fournisseurs.
@@ -434,7 +444,7 @@ function lignes(g: NavGroup): LigneMenu[] {
           :to="item.to"
           :class="['modern-drawer__item', {
             'modern-drawer__item--essentiel': item.essentiel,
-            'modern-drawer__item--active': item.to === '/budgets' && route.path.startsWith('/budgets/'),
+            'modern-drawer__item--active': sousRubriqueActive(item),
           }]"
           active-class="modern-drawer__item--active"
         >

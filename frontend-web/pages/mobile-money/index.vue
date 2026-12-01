@@ -291,6 +291,7 @@ const fmtTaux = computed(() =>
 
 <template>
   <div>
+    <CaisseOngletsTresorerie />
     <!-- ── En-tête ──────────────────────────────────────────────────── -->
     <div class="page-head">
       <div>
