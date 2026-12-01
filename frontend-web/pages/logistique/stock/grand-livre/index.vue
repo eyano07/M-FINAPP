@@ -169,6 +169,7 @@ function libellePeriode(du: string, au: string) {
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="stock" />
     <div class="page-head no-print">
       <div>
         <h1 class="page-title">Grand livre de stock</h1>

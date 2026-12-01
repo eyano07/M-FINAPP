@@ -100,6 +100,7 @@ function fmtDate(d: string) {
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="stock" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Mouvements de stock</h1>

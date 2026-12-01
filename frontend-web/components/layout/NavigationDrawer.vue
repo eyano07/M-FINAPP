@@ -69,6 +69,9 @@ const ongletsRubriques = {
   livres: useOngletsRubrique('livres'),
   etats: useOngletsRubrique('etats'),
   finExercice: useOngletsRubrique('finExercice'),
+  catalogue: useOngletsRubrique('catalogue'),
+  entrepots: useOngletsRubrique('entrepots'),
+  stock: useOngletsRubrique('stock'),
 } satisfies Record<IdRubrique, unknown>
 /** Entrée d'une rubrique à onglets : son lien suit les droits de l'agent (premier onglet qu'il peut ouvrir). */
 function entreeRubrique(title: string, icon: string, rubrique: IdRubrique, defaut: string, extra: Partial<NavItem> = {}): NavItem {
@@ -153,27 +156,22 @@ const logistiqueItems: NavItem[] = [
   // role : voir pages/logistique/index.vue. Meme place en tete de section
   // que 'Tableau de bord' dans restaurantItems.
   { title: 'Tableau de bord', icon: 'mdi-view-dashboard-outline', to: '/logistique', module: 'LOGISTIQUE', roles: LOGISTIQUE_HORS_CAISSIER },
-  { title: 'Articles', icon: 'mdi-package-variant-closed', to: '/logistique/articles', module: 'LOGISTIQUE', roles: LOGISTIQUE_AVEC_RESTAURANT },
-  // 16/11/2026 : services vendables (sans stock) séparés des articles à vendre ; même catalogue, même garde.
-  { title: 'Services', icon: 'mdi-hand-extended-outline', to: '/logistique/services', module: 'LOGISTIQUE', roles: LOGISTIQUE_AVEC_RESTAURANT },
-  { title: 'Entrepôts', icon: 'mdi-warehouse', to: '/logistique/entrepots', module: 'LOGISTIQUE', roles: LOGISTIQUE_AVEC_RESTAURANT },
+  // Rubriques à onglets (01/12/2026, composables/useRubriques.ts) : articles et services ; entrepôts et inventaires ;
+  // état du stock, mouvements et grand livre stock.
+  entreeRubrique('Articles et services', 'mdi-package-variant-closed', 'catalogue', '/logistique/articles'),
+  entreeRubrique('Entrepôts et inventaires', 'mdi-warehouse', 'entrepots', '/logistique/entrepots'),
   // Répertoire des fournisseurs (V141) : hors grille des modules, ouvert par rôle comme FournisseurService — les
   // acheteurs (logistique, restaurant, cuisine, bar, patrimoine), la comptabilité, la direction et, depuis le
   // 17/11/2026, le caissier (fiches des fournisseurs qu'il paie, sans archiver ni supprimer).
   { title: 'Fournisseurs', icon: 'mdi-handshake-outline', to: '/logistique/fournisseurs', roles: ['LOGISTIQUE', 'RESP_RESTAURANT', 'RESP_CUISINE', 'RESP_BAR', 'GEST_PATRIMOINE', 'COMPTABLE', 'DFIN', 'DA', 'DG', 'ADMIN', 'CAISSIER'] },
-  // Mouvements et grand livre stock : StockService en reserve la lecture aux
-  // roles logistiques et financiers. Le caissier a bien le module en LECTURE
-  // (catalogue + disponibilite necessaires a une vente) mais pas ces deux
-  // ecrans, qui lui renverraient 403.
-  { title: 'Mouvements', icon: 'mdi-swap-horizontal-bold', to: '/logistique/mouvements', module: 'LOGISTIQUE', roles: ['LOGISTIQUE', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'RESP_CUISINE', 'RESP_BAR', 'ADMIN'] },
-  { title: 'État du stock', icon: 'mdi-clipboard-list-outline', to: '/logistique/stock', module: 'LOGISTIQUE', roles: LOGISTIQUE_AVEC_RESTAURANT },
+  // Stock : StockService réserve la lecture des mouvements et du grand livre stock aux rôles logistiques et financiers
+  // (le caissier a le module en lecture pour vendre, mais pas ces écrans) : l'onglet suit les mêmes rôles.
+  entreeRubrique('Stock', 'mdi-clipboard-list-outline', 'stock', '/logistique/stock'),
   // Projets (27/11/2026) : besoins, budget du projet et fiche de stock projet, séparée du stock global (sans écriture).
   { title: 'Projets', icon: 'mdi-briefcase-outline', to: '/logistique/projets', module: 'LOGISTIQUE', roles: LOGISTIQUE_HORS_CAISSIER },
   // Minerais : suivi camion par camion, chaque chargement ayant son propre
   // prix de vente (voir pages/logistique/minerais.vue).
   { title: 'Camions de minerais', icon: 'mdi-dump-truck', to: '/logistique/minerais', module: 'MINE', roles: LOGISTIQUE_HORS_CAISSIER },
-  { title: 'Grand livre stock', icon: 'mdi-book-open-page-variant-outline', to: '/logistique/stock/grand-livre', module: 'LOGISTIQUE', roles: ['LOGISTIQUE', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'RESP_CUISINE', 'RESP_BAR', 'ADMIN'] },
-  { title: 'Inventaire des entrepôts', icon: 'mdi-clipboard-check-multiple-outline', to: '/logistique/inventaires', module: 'LOGISTIQUE', roles: ['LOGISTIQUE', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'RESP_RESTAURANT', 'RESP_CUISINE', 'RESP_BAR', 'ADMIN'] },
 ]
 const patrimoineItems: NavItem[] = [
   { title: 'Immobilisations', icon: 'mdi-office-building-cog-outline', to: '/patrimoine/immobilisations', module: 'PATRIMOINE' },

@@ -24,11 +24,14 @@ export interface Rubrique {
   racines?: string[]
 }
 
-export type IdRubrique = 'tresorerie' | 'budgets' | 'livres' | 'etats' | 'finExercice'
+export type IdRubrique = 'tresorerie' | 'budgets' | 'livres' | 'etats' | 'finExercice' | 'catalogue' | 'entrepots' | 'stock'
 
 const BUDGET_TOUS = ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'CAISSIER']
 const COMPTA = ['ADMIN', 'DFIN', 'DG', 'COMPTABLE']
 const COMPTA_DA = ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE']
+// Logistique : mêmes rôles qu'avant dans le menu (le restaurant lit le stock de son domaine).
+const LOGISTIQUE_AVEC_RESTAURANT = ['LOGISTIQUE', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'GEST_PATRIMOINE', 'ADMIN', 'RESP_CUISINE', 'RESP_BAR']
+const LECTEURS_STOCK = ['LOGISTIQUE', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'RESP_CUISINE', 'RESP_BAR', 'ADMIN']
 
 export const RUBRIQUES: Record<IdRubrique, Rubrique> = {
   // Écrans d'opération réservés au caissier ; journaux pour qui a le module.
@@ -76,6 +79,28 @@ export const RUBRIQUES: Record<IdRubrique, Rubrique> = {
     onglets: [
       { titre: 'Régularisations', court: 'Régularisations', icone: 'mdi-calendar-sync-outline', to: '/comptabilite/regularisations', module: 'COMPTABILITE', roles: COMPTA_DA },
       { titre: 'Clôture', court: 'Clôture', icone: 'mdi-lock-outline', to: '/comptabilite/cloture', module: 'COMPTABILITE', roles: COMPTA_DA },
+    ],
+  },
+  // Logistique : catalogue (articles stockés et services vendables sans stock).
+  catalogue: {
+    onglets: [
+      { titre: 'Articles', court: 'Articles', icone: 'mdi-package-variant-closed', to: '/logistique/articles', module: 'LOGISTIQUE', roles: LOGISTIQUE_AVEC_RESTAURANT },
+      { titre: 'Services', court: 'Services', icone: 'mdi-hand-extended-outline', to: '/logistique/services', module: 'LOGISTIQUE', roles: LOGISTIQUE_AVEC_RESTAURANT },
+    ],
+  },
+  // Logistique : entrepôts et leurs inventaires.
+  entrepots: {
+    onglets: [
+      { titre: 'Entrepôts', court: 'Entrepôts', icone: 'mdi-warehouse', to: '/logistique/entrepots', module: 'LOGISTIQUE', roles: LOGISTIQUE_AVEC_RESTAURANT },
+      { titre: 'Inventaire des entrepôts', court: 'Inventaires', icone: 'mdi-clipboard-check-multiple-outline', to: '/logistique/inventaires', module: 'LOGISTIQUE', roles: [...LECTEURS_STOCK, 'RESP_RESTAURANT'] },
+    ],
+  },
+  // Logistique : état du stock, mouvements et grand livre stock.
+  stock: {
+    onglets: [
+      { titre: 'État du stock', court: 'État du stock', icone: 'mdi-clipboard-list-outline', to: '/logistique/stock', module: 'LOGISTIQUE', roles: LOGISTIQUE_AVEC_RESTAURANT },
+      { titre: 'Mouvements', court: 'Mouvements', icone: 'mdi-swap-horizontal-bold', to: '/logistique/mouvements', module: 'LOGISTIQUE', roles: LECTEURS_STOCK },
+      { titre: 'Grand livre stock', court: 'Grand livre', icone: 'mdi-book-open-page-variant-outline', to: '/logistique/stock/grand-livre', module: 'LOGISTIQUE', roles: LECTEURS_STOCK },
     ],
   },
 }
