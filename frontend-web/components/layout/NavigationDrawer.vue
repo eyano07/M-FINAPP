@@ -4,7 +4,7 @@ import { useAuthStore, ROLES_RESTAURANT_BAR, ROLES_RESTAURANT_COMPLET, ROLES_RES
 import { usePermissionsStore, type ModuleMetier, type NiveauPermission } from '~/stores/permissions'
 import { useParametresStore } from '~/stores/parametres'
 import { useMessagerieStore } from '~/stores/messagerie'
-import { useOngletsTresorerie, RACINES_TRESORERIE } from '~/composables/useOngletsTresorerie'
+import { useOngletsRubrique, cheminDansRubrique, type IdRubrique } from '~/composables/useRubriques'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void }>()
@@ -32,8 +32,8 @@ interface NavItem {
   essentiel?: boolean
   /** Lien montré seulement dans l'application Android (le site l'offre dans le menu du compte). */
   application?: boolean
-  /** Entrée « Trésorerie » : visible si au moins un de ses onglets l'est. */
-  tresorerie?: boolean
+  /** Entrée d'une rubrique à onglets : visible si au moins un de ses onglets l'est. */
+  rubrique?: IdRubrique
 }
 
 /**
@@ -62,7 +62,24 @@ const NON_DIRECTEUR = ['ADMIN', 'DG', 'DA', 'DFIN', 'CAISSIER', 'COMPTABLE']
 // son propre tableau de bord) - a mettre a jour si un nouveau role est ajoute.
 const AVEC_NOTES_FRAIS = ['ADMIN', 'DG', 'DA', 'DFIN', 'DIRECTEUR', 'CAISSIER', 'COMPTABLE', 'GEST_PATRIMOINE', 'RESP_RESTAURANT', 'RESP_CUISINE', 'RESP_BAR']
 const applicationMobile = estApplicationMobile()
-const ongletsTresorerie = useOngletsTresorerie()
+// Rubriques à onglets (01/12/2026) : une entrée du menu par rubrique, qui mène au premier onglet permis.
+const ongletsRubriques = {
+  tresorerie: useOngletsRubrique('tresorerie'),
+  budgets: useOngletsRubrique('budgets'),
+  livres: useOngletsRubrique('livres'),
+  etats: useOngletsRubrique('etats'),
+  finExercice: useOngletsRubrique('finExercice'),
+} satisfies Record<IdRubrique, unknown>
+/** Entrée d'une rubrique à onglets : son lien suit les droits de l'agent (premier onglet qu'il peut ouvrir). */
+function entreeRubrique(title: string, icon: string, rubrique: IdRubrique, defaut: string, extra: Partial<NavItem> = {}): NavItem {
+  return {
+    title,
+    icon,
+    rubrique,
+    ...extra,
+    get to() { return ongletsRubriques[rubrique].value[0]?.to ?? defaut },
+  }
+}
 
 const items: NavItem[] = [
   { title: 'Tableau de bord', icon: 'mdi-view-dashboard-outline', to: '/dashboard', roles: NON_DIRECTEUR },
@@ -78,20 +95,16 @@ const items: NavItem[] = [
   // Application Android : son profil (nom, photo, mot de passe, double authentification) à portée de main.
   { title: 'Mon profil', icon: 'mdi-account-cog-outline', to: '/profil', application: true },
   // Trésorerie (01/12/2026) : une seule entrée ; caisse, banque, mobile money et leurs journaux sont des onglets en haut
-  // de ces pages (composables/useOngletsTresorerie.ts). Elle mène au premier onglet permis : l'écran de caisse pour le
+  // de ces pages (composables/useRubriques.ts). Elle mène au premier onglet permis : l'écran de caisse pour le
   // caissier, le journal de caisse pour les rôles qui consultent seulement.
-  {
-    title: 'Trésorerie',
-    icon: 'mdi-cash-multiple',
-    get to() { return ongletsTresorerie.value[0]?.to ?? '/caisse/journal' },
-    tresorerie: true,
-  },
+  entreeRubrique('Trésorerie', 'mdi-cash-multiple', 'tresorerie', '/caisse/journal'),
+
   // Les anciens écrans « Grand Livre » et « Balance » (/grand-livre, /balance) ont été retirés le 15/11/2026 : ils
   // doublaient « GL par compte » et « Balance de vérification » de la rubrique Comptabilité.
   // Budgets : le caissier les consulte en lecture seule (26/11/2026) ; seuls le comptable, le DFIN et le DA y agissent.
   // Une seule entrée (01/12/2026) : budget consolidé, simulations, projets à budgéter et services budgétaires sont des
-  // onglets en haut des pages du module (components/budget/OngletsBudget.vue).
-  { title: 'Budgets', icon: 'mdi-chart-box-outline', to: '/budgets', module: 'BUDGET', roles: ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'CAISSIER'] },
+  // onglets en haut des pages du module (components/commun/OngletsRubrique.vue).
+  entreeRubrique('Budgets', 'mdi-chart-box-outline', 'budgets', '/budgets'),
 ]
 
 const comptabiliteItems: NavItem[] = [
@@ -106,27 +119,17 @@ const comptabiliteItems: NavItem[] = [
   // Creation de piece : reservee au DFIN cote serveur (ADMIN ne modifie que
   // les pages dediees a l'administration).
   { title: "Solde d'ouverture", icon: 'mdi-flag-outline', to: '/comptabilite/solde-ouverture', module: 'COMPTABILITE', niveau: 'ECRITURE', roles: ['COMPTABLE'] },
-  { title: 'GL par compte', icon: 'mdi-book-account-outline', to: '/comptabilite/grand-livre', module: 'COMPTABILITE', roles: ['ADMIN', 'DFIN', 'DG', 'COMPTABLE'] },
-  { title: 'Balance de vérification', icon: 'mdi-table-check', to: '/comptabilite/balance-verification', module: 'COMPTABILITE', essentiel: true, roles: ['ADMIN', 'DFIN', 'DG', 'COMPTABLE'] },
+  // Rubriques à onglets (01/12/2026) : grand livre et journaux ; balance, états de synthèse et analytique ;
+  // régularisations et clôture (composables/useRubriques.ts).
+  entreeRubrique('Grand livre et journaux', 'mdi-book-open-page-variant-outline', 'livres', '/comptabilite/grand-livre'),
+  entreeRubrique('Balance et états financiers', 'mdi-file-chart-outline', 'etats', '/comptabilite/balance-verification', { essentiel: true }),
   // Le caissier ne rapproche pas ses propres opérations (audit SYSCOHADA du 10/11/2026, C-20) ; il ne voit plus l'écran.
   { title: 'Rapprochement bancaire', icon: 'mdi-bank-check', to: '/comptabilite/rapprochement', module: 'RAPPROCHEMENT', roles: ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE'] },
-  { title: 'Livre-journal', icon: 'mdi-notebook-outline', to: '/comptabilite/livre-journal', module: 'COMPTABILITE', roles: ['ADMIN', 'DFIN', 'DG', 'COMPTABLE'] },
-  { title: 'Journal des comptes', icon: 'mdi-book-search-outline', to: '/comptabilite/journal-compte', module: 'COMPTABILITE', roles: ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE'] },
-  // Comptabilite analytique de gestion (SYSCOHADA classe 9, comptes 92 a 99).
-  { title: 'Comptabilité analytique', icon: 'mdi-chart-tree', to: '/comptabilite/analytique', module: 'COMPTABILITE', roles: ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE'] },
-  { title: 'Compte de résultat', icon: 'mdi-finance', to: '/comptabilite/compte-resultat', module: 'COMPTABILITE', essentiel: true, roles: ['ADMIN', 'DFIN', 'DG', 'COMPTABLE'] },
-  // DA exclu explicitement de la consultation du Bilan.
-  { title: 'Bilan', icon: 'mdi-scale-balance', to: '/comptabilite/bilan', module: 'COMPTABILITE', essentiel: true, roles: ['ADMIN', 'DFIN', 'DG', 'COMPTABLE'] },
-  // COMPTABLE, DA et DG exclus explicitement.
-  { title: 'États financiers', icon: 'mdi-file-document-multiple-outline', to: '/comptabilite/etats-financiers', module: 'COMPTABILITE', essentiel: true, roles: ['ADMIN', 'DFIN'] },
   { title: 'Provisions', icon: 'mdi-shield-alert-outline', to: '/comptabilite/provisions', module: 'COMPTABILITE', roles: ['DFIN', 'DG', 'COMPTABLE', 'ADMIN'] },
   // DA exclu explicitement de la consultation de la Gestion TVA.
   { title: 'Gestion TVA', icon: 'mdi-percent-box-outline', to: '/comptabilite/tva', module: 'COMPTABILITE', roles: ['DFIN', 'DG', 'COMPTABLE', 'ADMIN'] },
-  // PeriodeComptableService.definirDateCloture est reserve a ADMIN.
-  { title: 'Régularisations', icon: 'mdi-calendar-sync-outline', to: '/comptabilite/regularisations', module: 'COMPTABILITE', roles: ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE'] },
+  entreeRubrique('Régularisations et clôture', 'mdi-calendar-lock-outline', 'finExercice', '/comptabilite/cloture'),
   { title: 'Éditions et piste d\'audit', icon: 'mdi-book-open-variant', to: '/comptabilite/editions', module: 'COMPTABILITE', roles: ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE'] },
-  // Le DFIN demande, le DA ou le DG approuve ; l'administrateur consulte (C-03).
-  { title: 'Clôture', icon: 'mdi-lock-outline', to: '/comptabilite/cloture', module: 'COMPTABILITE', roles: ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE'] },
 ]
 
 const venteItems: NavItem[] = [
@@ -298,16 +301,13 @@ const adminItems: NavItem[] = [
  * qu'un module etait declare, ce qui affichait des entrees de menu dont
  * chaque page renvoyait un 403.
  */
-/** Entrée regroupant des onglets : active sur toutes leurs pages (Budgets, Trésorerie). */
+/** Entrée d'une rubrique à onglets : active sur toutes ses pages. */
 function sousRubriqueActive(item: NavItem) {
-  const p = route.path
-  if (item.to === '/budgets') return p.startsWith('/budgets/')
-  if (item.tresorerie) return RACINES_TRESORERIE.some(r => p === r || p.startsWith(r + '/'))
-  return false
+  return !!item.rubrique && cheminDansRubrique(item.rubrique, route.path)
 }
 
 function visible(item: NavItem) {
-  if (item.tresorerie) return ongletsTresorerie.value.length > 0
+  if (item.rubrique) return ongletsRubriques[item.rubrique].value.length > 0
   if (item.application && !applicationMobile) return false
   // Application Android : le tableau de bord, les notes de frais et la comptabilité (consultation) ; pour le caissier,
   // en plus la trésorerie, la vente, les clients et les fournisseurs.
@@ -376,7 +376,8 @@ function ouvertsPourRoute(chemin: string): string[] {
     for (const e of g.items) {
       const liens = estSousGroupe(e) ? e.items.map(item => ({ item, ids: [g.id, e.id] })) : [{ item: e, ids: [g.id] }]
       for (const { item, ids } of liens) {
-        if (correspond(chemin, item.to) && (!meilleur || item.to.length > meilleur.longueur)) {
+        const ok = item.rubrique ? cheminDansRubrique(item.rubrique, chemin) : correspond(chemin, item.to)
+        if (ok && (!meilleur || item.to.length > meilleur.longueur)) {
           meilleur = { ids, longueur: item.to.length }
         }
       }
@@ -492,6 +493,7 @@ function lignes(g: NavGroup): LigneMenu[] {
             :class="['modern-drawer__item', {
               'modern-drawer__item--essentiel': l.item.essentiel,
               'modern-drawer__item--imbrique': l.imbrique,
+              'modern-drawer__item--active': sousRubriqueActive(l.item),
             }]"
             active-class="modern-drawer__item--active"
           >

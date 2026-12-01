@@ -102,6 +102,7 @@ function fmtDate(d: string) {
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="etats" />
     <div class="page-head no-print">
       <div>
         <h1 class="page-title">Balance de vérification</h1>

@@ -110,6 +110,7 @@ const fmt = (v: number) => new Intl.NumberFormat('fr-FR', { minimumFractionDigit
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="finExercice" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Régularisations de fin d'exercice</h1>

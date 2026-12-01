@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useDisplay } from 'vuetify'
+import { useOngletsRubrique } from '~/composables/useRubriques'
 
 // Onglets de la trésorerie (01/12/2026) : caisse, banque, mobile money et leurs journaux, selon les droits de l'agent.
 // Sur téléphone, les six onglets ne tiennent pas sur une ligne : on choisit d'abord le canal (Caisse, Banque, Mobile
 // Money), puis, si l'agent a les deux, l'écran d'opérations ou le journal. Tout reste visible, sans défilement.
 const route = useRoute()
 const display = useDisplay()
-const onglets = useOngletsTresorerie()
+const onglets = useOngletsRubrique('tresorerie')
 const actif = computed(() => onglets.value.find(o => o.to === route.path)?.to)
 const mobile = computed(() => display.smAndDown.value)
 

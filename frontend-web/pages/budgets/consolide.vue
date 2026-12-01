@@ -91,7 +91,7 @@ const refsAbregees = (refs: string[]) => refs.map(r => r.replace(/^BUD-\d{4}-0*/
 
 <template>
   <div>
-    <BudgetOngletsBudget />
+    <CommunOngletsRubrique rubrique="budgets" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Budget consolidé</h1>

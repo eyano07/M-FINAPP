@@ -113,6 +113,7 @@ const journalCouleur: Record<string, string> = {
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="livres" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Livre-journal</h1>
