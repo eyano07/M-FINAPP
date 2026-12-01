@@ -498,9 +498,16 @@ const classeEcart = (section: string, v: number) => {
           <div><span>Période couverte</span><strong>{{ libellePeriodeBudget }}</strong><small>{{ MOIS_LONGS[moisDebut - 1] }}<template v-if="moisFin !== moisDebut"> à {{ MOIS_LONGS[moisFin - 1].toLowerCase() }}</template> {{ budget.exercice }}</small></div>
         </div>
         <p v-if="budget.observation" class="bs-observation"><v-icon icon="mdi-text" size="16" /> {{ budget.observation }}</p>
-        <v-alert v-if="budget.motifRejet" type="error" variant="tonal" density="compact" class="mt-3" icon="mdi-close-octagon-outline">
-          Motif du dernier rejet : {{ budget.motifRejet }}
-        </v-alert>
+        <!-- Motif du dernier rejet (01/12/2026) : replié dans un accordéon, ouvert à la demande. -->
+        <v-expansion-panels v-if="budget.motifRejet" class="mt-3 bs-rejet" variant="accordion">
+          <v-expansion-panel elevation="0" rounded="lg">
+            <v-expansion-panel-title class="bs-rejet__titre">
+              <v-icon icon="mdi-close-octagon-outline" color="error" size="20" class="mr-2" />
+              {{ budget.statut === 'REJETE' ? 'Motif du rejet' : 'Motif du dernier rejet' }}
+            </v-expansion-panel-title>
+            <v-expansion-panel-text class="bs-rejet__texte">{{ budget.motifRejet }}</v-expansion-panel-text>
+          </v-expansion-panel>
+        </v-expansion-panels>
         <v-alert v-for="(a, i) in (remplace ? [] : suivi.avertissements)" :key="i" type="warning" variant="tonal" density="compact" class="mt-2">{{ a }}</v-alert>
       </v-card>
 
@@ -1287,6 +1294,9 @@ const classeEcart = (section: string, v: number) => {
   .bs-signatures__ligne { border-bottom: 1px solid #9ca3af; height: 46px; }
   .bs-signatures small { font-size: 0.62rem; color: var(--ink-soft); }
 }
+.bs-rejet :deep(.v-expansion-panel) { background: color-mix(in srgb, rgb(var(--v-theme-error)) 8%, transparent); }
+.bs-rejet__titre { min-height: 44px !important; color: rgb(var(--v-theme-error)); font-weight: 600; }
+.bs-rejet__texte { color: rgb(var(--v-theme-error)); white-space: pre-wrap; }
 </style>
 
 <style>
