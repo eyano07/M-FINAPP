@@ -14,15 +14,15 @@ public interface MessagerieMessageRepository extends JpaRepository<MessagerieMes
     // --- Fil général ---------------------------------------------------------------------------------------------
 
     /** Messages du fil général d'identifiant strictement compris entre {@code apres} et {@code avant}, du plus récent au plus ancien. */
-    @Query("SELECT m FROM MessagerieMessage m JOIN FETCH m.auteur WHERE m.conversation IS NULL "
+    @Query("SELECT m FROM MessagerieMessage m JOIN FETCH m.auteur WHERE m.conversation IS NULL AND m.groupe IS NULL "
         + "AND m.id > :apres AND m.id < :avant ORDER BY m.id DESC")
     List<MessagerieMessage> fil(@Param("apres") long apres, @Param("avant") long avant, Pageable page);
 
-    @Query("SELECT COALESCE(MAX(m.id), 0) FROM MessagerieMessage m WHERE m.conversation IS NULL")
+    @Query("SELECT COALESCE(MAX(m.id), 0) FROM MessagerieMessage m WHERE m.conversation IS NULL AND m.groupe IS NULL")
     long dernierIdFil();
 
     /** Non-lus du fil général : messages des autres agents arrivés après sa dernière lecture. */
-    @Query("SELECT COUNT(m) FROM MessagerieMessage m WHERE m.conversation IS NULL AND m.id > :dernierLu AND m.auteur.id <> :moi")
+    @Query("SELECT COUNT(m) FROM MessagerieMessage m WHERE m.conversation IS NULL AND m.groupe IS NULL AND m.id > :dernierLu AND m.auteur.id <> :moi")
     long nonLusFil(@Param("moi") Long moi, @Param("dernierLu") long dernierLu);
 
     // --- Conversations privées -----------------------------------------------------------------------------------
@@ -50,6 +50,27 @@ public interface MessagerieMessageRepository extends JpaRepository<MessagerieMes
     List<MessagerieMessage> derniersMessages(@Param("conversations") Collection<Long> conversations);
 
     /** Dernier message du fil général (aperçu de la liste). */
-    @Query("SELECT m FROM MessagerieMessage m JOIN FETCH m.auteur WHERE m.conversation IS NULL ORDER BY m.id DESC")
+    @Query("SELECT m FROM MessagerieMessage m JOIN FETCH m.auteur WHERE m.conversation IS NULL AND m.groupe IS NULL ORDER BY m.id DESC")
     List<MessagerieMessage> derniersDuFil(Pageable page);
+
+    // --- Groupes --------------------------------------------------------------------------------------------------
+
+    @Query("SELECT m FROM MessagerieMessage m JOIN FETCH m.auteur WHERE m.groupe.id = :groupe "
+        + "AND m.id > :apres AND m.id < :avant ORDER BY m.id DESC")
+    List<MessagerieMessage> groupe(@Param("groupe") Long groupe, @Param("apres") long apres,
+                                   @Param("avant") long avant, Pageable page);
+
+    @Query("SELECT COALESCE(MAX(m.id), 0) FROM MessagerieMessage m WHERE m.groupe.id = :groupe")
+    long dernierIdGroupe(@Param("groupe") Long groupe);
+
+    /** Non-lus de cet agent par groupe dont il est membre : [identifiant du groupe, nombre]. */
+    @Query("SELECT g.id, COUNT(m) FROM MessagerieMessage m JOIN m.groupe g, MessagerieGroupeMembre gm "
+        + "WHERE gm.groupe = g AND gm.utilisateur.id = :moi AND m.id > gm.dernierLu AND m.auteur.id <> :moi "
+        + "GROUP BY g.id")
+    List<Object[]> nonLusParGroupe(@Param("moi") Long moi);
+
+    /** Dernier message de chacun de ces groupes (aperçu de la liste). */
+    @Query("SELECT m FROM MessagerieMessage m JOIN FETCH m.auteur WHERE m.id IN ("
+        + "SELECT MAX(m2.id) FROM MessagerieMessage m2 WHERE m2.groupe.id IN :groupes GROUP BY m2.groupe.id)")
+    List<MessagerieMessage> derniersMessagesGroupes(@Param("groupes") Collection<Long> groupes);
 }

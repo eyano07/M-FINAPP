@@ -3,14 +3,21 @@ import { useDisplay } from 'vuetify'
 import { useMessagerieStore, cleConversation, type MessageItem, type Selection } from '~/stores/messagerie'
 import { useNotificationsStore } from '~/stores/notifications'
 
-// Messagerie interne (29/11/2026) : fil général commun à tous les agents actifs et messages privés entre deux agents.
-// Le serveur réserve chaque conversation privée à ses deux participants. Les messages arrivent en direct par le flux
+// Messagerie interne (29/11/2026) : fil général commun à tous les agents actifs, messages privés entre deux agents et
+// (30/11/2026) groupes de discussion créés par le DFIN ou le DA (nom, objectif, membres), avec mentions « @agent »
+// comme sur WhatsApp dans le fil général et les groupes. Le serveur réserve chaque conversation privée à ses deux
+// participants et chaque groupe à ses membres. Les messages arrivent en direct par le flux
 // des notifications (événement « messagerie »). Sert à la page /messagerie et au panneau flottant (bouton en bas à
 // droite, comme la fenêtre de rédaction de Gmail) : `compact` force l'affichage étroit (liste ou conversation).
 
 interface Agent { id: number; nom: string; fonction?: string | null; actif: boolean }
 interface Conversation { id: number; interlocuteur: Agent; dernierMessage: MessageItem | null; nonLus: number }
-interface Resume { dernierMessageFil: MessageItem | null; nonLusFil: number; conversations: Conversation[] }
+interface GroupeResume { id: number; nom: string; objectif: string; nombreMembres: number; dernierMessage: MessageItem | null; nonLus: number }
+interface GroupeDetail { id: number; nom: string; objectif: string; createur: Agent | null; creeLe: string; membres: Agent[]; modifiable: boolean }
+interface Resume {
+  dernierMessageFil: MessageItem | null; nonLusFil: number; conversations: Conversation[]
+  groupes: GroupeResume[]; peutCreerGroupe: boolean
+}
 
 const props = defineProps<{
   /** Conversation ouverte (null : la liste, sur un écran étroit). */
@@ -30,7 +37,7 @@ const moi = computed(() => auth.user?.id ?? null)
 const etroit = computed(() => !!props.compact || display.smAndDown.value)
 
 // ── Liste de gauche ────────────────────────────────────────────────────────────────────────────────────────────────
-const resume = ref<Resume>({ dernierMessageFil: null, nonLusFil: 0, conversations: [] })
+const resume = ref<Resume>({ dernierMessageFil: null, nonLusFil: 0, conversations: [], groupes: [], peutCreerGroupe: false })
 const chargementResume = ref(true)
 const recherche = ref('')
 
@@ -49,12 +56,19 @@ const conversationsFiltrees = computed(() => {
   if (!q) return resume.value.conversations
   return resume.value.conversations.filter(c => normaliser(c.interlocuteur.nom).includes(q))
 })
+const groupesFiltres = computed(() => {
+  const q = normaliser(recherche.value)
+  const liste = resume.value.groupes ?? []
+  return q ? liste.filter(g => normaliser(`${g.nom} ${g.objectif}`).includes(q)) : liste
+})
 
 // ── Conversation sélectionnée (choisie par le parent : adresse de la page, ou état du panneau flottant) ─────────────
 const selection = computed<Selection | null>(() => props.selection ?? (etroit.value ? null : { type: 'fil' }))
 const cle = computed(() => {
   const s = selection.value
-  return s ? (s.type === 'fil' ? cleConversation('FIL', null) : cleConversation('PRIVE', s.agentId)) : null
+  if (!s) return null
+  if (s.type === 'fil') return cleConversation('FIL', null)
+  return s.type === 'groupe' ? cleConversation('GROUPE', s.groupeId) : cleConversation('PRIVE', s.agentId)
 })
 
 function ouvrir(s: Selection | null) {
@@ -84,7 +98,27 @@ const zone = ref<HTMLElement | null>(null)
 const TAILLE_PAGE = 50
 
 function urlMessages(s: Selection) {
-  return s.type === 'fil' ? '/messagerie/fil' : `/messagerie/prives/${s.agentId}`
+  if (s.type === 'fil') return '/messagerie/fil'
+  return s.type === 'groupe' ? `/messagerie/groupes/${s.groupeId}` : `/messagerie/prives/${s.agentId}`
+}
+function urlEnvoi(s: Selection) {
+  return s.type === 'groupe' ? `/messagerie/groupes/${s.groupeId}/messages` : urlMessages(s)
+}
+function urlLu(s: Selection) {
+  if (s.type === 'fil') return '/messagerie/fil/lu'
+  return s.type === 'groupe' ? `/messagerie/groupes/${s.groupeId}/lu` : `/messagerie/prives/${s.agentId}/lu`
+}
+
+/** Groupe ouvert : nom, objectif et membres (relu à chaque changement du groupe). */
+const groupe = ref<GroupeDetail | null>(null)
+async function chargerGroupe(groupeId: number) {
+  try {
+    const g = await api<GroupeDetail>(`/messagerie/groupes/${groupeId}/details`)
+    if (selection.value?.type === 'groupe' && selection.value.groupeId === groupeId) groupe.value = g
+  } catch (e) {
+    groupe.value = null
+    erreur.value = messageErreurApi(e, 'Ce groupe n’existe plus ou vous n’en faites plus partie.')
+  }
 }
 
 async function chargerMessages() {
@@ -94,10 +128,15 @@ async function chargerMessages() {
   if (!s) return
   chargementMessages.value = true
   erreur.value = ''
+  const cleDemandee = cle.value
+  mentionsChoisies.value = []
+  requeteMention.value = null
   if (s.type === 'prive') void chargerInterlocuteur(s.agentId)
+  if (s.type === 'groupe') { groupe.value = null; void chargerGroupe(s.groupeId) }
+  if (s.type === 'fil' && !agents.value.length) void chargerAgents()   // candidats des mentions « @ »
   try {
     const liste = await api<MessageItem[]>(urlMessages(s))
-    if (cle.value !== (s.type === 'fil' ? 'fil' : `p:${s.agentId}`)) return   // autre conversation ouverte entre-temps
+    if (cle.value !== cleDemandee) return   // autre conversation ouverte entre-temps
     messages.value = liste
     plusAnciens.value = liste.length >= TAILLE_PAGE
     await defilerEnBas()
@@ -160,9 +199,12 @@ function marquerLu() {
     const s = selection.value
     if (!s || document.visibilityState !== 'visible') return
     try {
-      await api(s.type === 'fil' ? '/messagerie/fil/lu' : `/messagerie/prives/${s.agentId}/lu`, { method: 'POST' })
+      await api(urlLu(s), { method: 'POST' })
       if (s.type === 'fil') resume.value.nonLusFil = 0
-      else {
+      else if (s.type === 'groupe') {
+        const g = resume.value.groupes.find(x => x.id === s.groupeId)
+        if (g) g.nonLus = 0
+      } else {
         const c = resume.value.conversations.find(x => x.interlocuteur.id === s.agentId)
         if (c) c.nonLus = 0
       }
@@ -178,7 +220,7 @@ function marquerLu() {
 const texte = ref('')
 const envoi = ref(false)
 const saisie = ref<{ focus: () => void } | null>(null)
-const peutEcrire = computed(() => selection.value?.type === 'fil' || interlocuteur.value?.actif !== false)
+const peutEcrire = computed(() => selection.value?.type !== 'prive' || interlocuteur.value?.actif !== false)
 
 async function envoyer() {
   const s = selection.value
@@ -186,9 +228,13 @@ async function envoyer() {
   if (!s || !contenu || envoi.value || !peutEcrire.value) return
   envoi.value = true
   erreur.value = ''
+  // Mentions encore présentes dans le texte (« @Nom » effacé avant l'envoi : plus de mention).
+  const mentions = [...new Set(mentionsChoisies.value.filter(a => contenu.includes(`@${a.nom}`)).map(a => a.id))]
   try {
-    const m = await api<MessageItem>(urlMessages(s), { method: 'POST', body: { contenu } })
+    const m = await api<MessageItem>(urlEnvoi(s), { method: 'POST', body: { contenu, mentions } })
     texte.value = ''
+    mentionsChoisies.value = []
+    requeteMention.value = null
     ajouter([m])
     void chargerResume()
   } catch (e) {
@@ -199,8 +245,30 @@ async function envoyer() {
   }
 }
 
-/** Entrée envoie ; Maj + Entrée passe à la ligne (et jamais pendant la composition d'un caractère accentué). */
+/**
+ * Entrée envoie ; Maj + Entrée passe à la ligne (et jamais pendant la composition d'un caractère accentué). Pendant
+ * une mention « @ », les flèches parcourent les suggestions, Entrée ou Tab en choisit une, Échap les ferme.
+ */
 function toucheSaisie(e: KeyboardEvent) {
+  if (suggestions.value.length && !e.isComposing) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const n = suggestions.value.length
+      indexSuggestion.value = (indexSuggestion.value + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
+      return
+    }
+    if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+      e.preventDefault()
+      choisirMention(suggestions.value[indexSuggestion.value]!)
+      return
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      requeteMention.value = null
+      return
+    }
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault()
     void envoyer()
@@ -233,12 +301,202 @@ function ecrireA(agent: Agent) {
   ouvrir({ type: 'prive', agentId: agent.id })
 }
 
+// ── Mentions « @ » (fil général et groupes) ───────────────────────────────────────────────────────────────────────
+const zoneSaisie = ref<HTMLElement | null>(null)
+const mentionsChoisies = ref<Agent[]>([])
+/** Texte tapé après « @ » (null : pas de mention en cours). */
+const requeteMention = ref<string | null>(null)
+const indexSuggestion = ref(0)
+let debutMention = -1
+
+/** Qui peut être mentionné ici : les autres agents actifs (fil général) ou les autres membres actifs (groupe). */
+const candidatsMention = computed<Agent[]>(() => {
+  const s = selection.value
+  if (!s || s.type === 'prive') return []
+  const liste = s.type === 'fil' ? agents.value : (groupe.value?.membres ?? [])
+  return liste.filter(a => a.id !== moi.value && a.actif)
+})
+const suggestions = computed<Agent[]>(() => {
+  if (requeteMention.value === null) return []
+  const q = normaliser(requeteMention.value)
+  const commence = (a: Agent) => normaliser(a.nom).split(/\s+/).some(p => p.startsWith(q))
+  return candidatsMention.value
+    .filter(a => !q || normaliser(a.nom).includes(q))
+    .sort((a, b) => Number(commence(b)) - Number(commence(a)) || a.nom.localeCompare(b.nom, 'fr'))
+    .slice(0, 8)
+})
+
+function champTexte(): HTMLTextAreaElement | null {
+  return zoneSaisie.value?.querySelector('textarea') ?? null
+}
+/** Repère un « @ » en cours de frappe juste avant le curseur (en début de texte ou après un espace). */
+function analyserMention() {
+  const el = champTexte()
+  if (!el || !candidatsMention.value.length) { requeteMention.value = null; return }
+  const pos = el.selectionStart ?? texte.value.length
+  const m = /(^|\s)@([^@\n]{0,40})$/.exec(texte.value.slice(0, pos))
+  // Pas de « @ » en cours, ou nom suivi d'un espace (mention terminée) : rien à proposer.
+  if (!m || /\s$/.test(m[2]!)) { requeteMention.value = null; return }
+  const precedente = requeteMention.value
+  debutMention = pos - m[2]!.length - 1
+  requeteMention.value = m[2]!
+  if (precedente !== m[2]) indexSuggestion.value = 0
+  // Plus aucun nom ne correspond et un espace a été tapé : ce n'était pas une mention.
+  if (!suggestions.value.length && /\s/.test(m[2]!)) requeteMention.value = null
+}
+watch(texte, () => nextTick(analyserMention))
+
+function choisirMention(a: Agent) {
+  const el = champTexte()
+  const fin = el?.selectionStart ?? texte.value.length
+  if (debutMention < 0) return
+  const insere = `@${a.nom} `
+  texte.value = texte.value.slice(0, debutMention) + insere + texte.value.slice(fin)
+  if (!mentionsChoisies.value.some(x => x.id === a.id)) mentionsChoisies.value.push(a)
+  const curseur = debutMention + insere.length
+  requeteMention.value = null
+  debutMention = -1
+  nextTick(() => {
+    const t = champTexte()
+    if (t) { t.focus(); t.setSelectionRange(curseur, curseur) }
+    requeteMention.value = null
+  })
+}
+/** Curseur déplacé au clavier : la mention en cours est relue. */
+function toucheRelachee(e: KeyboardEvent) {
+  if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) analyserMention()
+}
+/** Bouton « @ » (pratique sur téléphone) : insère « @ » au curseur et ouvre les suggestions. */
+function insererArobase() {
+  const el = champTexte()
+  const pos = el?.selectionStart ?? texte.value.length
+  const avant = texte.value.slice(0, pos)
+  const ajout = !avant || /\s$/.test(avant) ? '@' : ' @'
+  texte.value = avant + ajout + texte.value.slice(pos)
+  nextTick(() => {
+    const t = champTexte()
+    if (t) { t.focus(); t.setSelectionRange(pos + ajout.length, pos + ajout.length) }
+    analyserMention()
+  })
+}
+
+/** Texte d'un message découpé en morceaux, les mentions à part (mises en valeur, sans HTML). */
+function segments(m: MessageItem): Array<{ t: string; id?: number }> {
+  const noms = (m.mentions ?? []).map(x => ({ t: `@${x.nom}`, id: x.id })).sort((a, b) => b.t.length - a.t.length)
+  if (!noms.length) return [{ t: m.contenu }]
+  const bas = m.contenu.toLowerCase()
+  const res: Array<{ t: string; id?: number }> = []
+  let i = 0
+  while (i < m.contenu.length) {
+    let trouve: { t: string; id: number } | null = null
+    let a = -1
+    for (const n of noms) {
+      const k = bas.indexOf(n.t.toLowerCase(), i)
+      if (k >= 0 && (a < 0 || k < a)) { a = k; trouve = n }
+    }
+    if (!trouve) { res.push({ t: m.contenu.slice(i) }); break }
+    if (a > i) res.push({ t: m.contenu.slice(i, a) })
+    res.push({ t: m.contenu.slice(a, a + trouve.t.length), id: trouve.id })
+    i = a + trouve.t.length
+  }
+  return res
+}
+
+// ── Groupes : création, modification, départ ─────────────────────────────────────────────────────────────────────
+const dialogueGroupe = ref(false)
+const groupeEnEdition = ref<number | null>(null)
+const formGroupe = reactive({ nom: '', objectif: '', membres: [] as number[] })
+const enregistrementGroupe = ref(false)
+const erreurGroupe = ref('')
+const dialogueInfos = ref(false)
+const confirmation = ref<'supprimer' | 'quitter' | null>(null)
+const actionGroupe = ref(false)
+
+const membresPossibles = computed(() => {
+  // Agents actifs, plus les membres actuels (même désactivés depuis) pour qu'ils restent affichés.
+  const liste = [...agents.value]
+  for (const m of groupeEnEdition.value && groupe.value ? groupe.value.membres : []) {
+    if (m.id !== moi.value && !liste.some(a => a.id === m.id)) liste.push(m)
+  }
+  return liste.map(a => ({ value: a.id, title: a.nom, subtitle: a.fonction || 'Agent' }))
+})
+
+function ouvrirCreationGroupe() {
+  groupeEnEdition.value = null
+  Object.assign(formGroupe, { nom: '', objectif: '', membres: [] })
+  erreurGroupe.value = ''
+  dialogueGroupe.value = true
+  if (!agents.value.length) void chargerAgents()
+}
+function ouvrirModificationGroupe() {
+  const g = groupe.value
+  if (!g) return
+  groupeEnEdition.value = g.id
+  Object.assign(formGroupe, { nom: g.nom, objectif: g.objectif, membres: g.membres.map(m => m.id).filter(id => id !== moi.value) })
+  erreurGroupe.value = ''
+  dialogueInfos.value = false
+  dialogueGroupe.value = true
+  if (!agents.value.length) void chargerAgents()
+}
+async function enregistrerGroupe() {
+  if (!formGroupe.nom.trim() || !formGroupe.objectif.trim() || !formGroupe.membres.length) {
+    erreurGroupe.value = 'Le nom, l’objectif et au moins un membre sont obligatoires.'
+    return
+  }
+  enregistrementGroupe.value = true
+  erreurGroupe.value = ''
+  try {
+    const body = { nom: formGroupe.nom.trim(), objectif: formGroupe.objectif.trim(), membres: formGroupe.membres }
+    const g = groupeEnEdition.value
+      ? await api<GroupeDetail>(`/messagerie/groupes/${groupeEnEdition.value}`, { method: 'PUT', body })
+      : await api<GroupeDetail>('/messagerie/groupes', { method: 'POST', body })
+    dialogueGroupe.value = false
+    await chargerResume()
+    if (groupeEnEdition.value) groupe.value = g
+    else ouvrir({ type: 'groupe', groupeId: g.id })
+  } catch (e) {
+    erreurGroupe.value = messageErreurApi(e, 'Le groupe n’a pas pu être enregistré.')
+  } finally {
+    enregistrementGroupe.value = false
+  }
+}
+async function confirmerActionGroupe() {
+  const g = groupe.value
+  const action = confirmation.value
+  if (!g || !action) return
+  actionGroupe.value = true
+  try {
+    if (action === 'supprimer') await api(`/messagerie/groupes/${g.id}`, { method: 'DELETE' })
+    else await api(`/messagerie/groupes/${g.id}/quitter`, { method: 'POST' })
+    confirmation.value = null
+    dialogueInfos.value = false
+    groupe.value = null
+    await chargerResume()
+    ouvrir(etroit.value ? null : { type: 'fil' })
+    void messagerie.chargerNonLus()
+  } catch (e) {
+    erreur.value = messageErreurApi(e, action === 'supprimer' ? 'Le groupe n’a pas pu être supprimé.' : 'Impossible de quitter le groupe.')
+    confirmation.value = null
+  } finally {
+    actionGroupe.value = false
+  }
+}
+
 // ── Temps réel ─────────────────────────────────────────────────────────────────────────────────────────────────────
 let rechargementResume: ReturnType<typeof setTimeout> | null = null
 watch(() => messagerie.evenements, () => {
   const ev = messagerie.dernier
   if (!ev) return
-  if (cleConversation(ev.canal, ev.avecId) === cle.value) ajouter([ev.message])
+  const memeConversation = cleConversation(ev.canal, ev.avecId) === cle.value
+  if (memeConversation && ev.message) ajouter([ev.message])
+  // Groupe ouvert modifié ou supprimé : son en-tête est relu (ou le groupe se ferme s'il n'existe plus).
+  if (memeConversation && !ev.message && selection.value?.type === 'groupe') {
+    const id = selection.value.groupeId
+    api<GroupeDetail>(`/messagerie/groupes/${id}/details`).then((g) => { groupe.value = g }).catch(() => {
+      groupe.value = null
+      ouvrir(etroit.value ? null : { type: 'fil' })
+    })
+  }
   if (rechargementResume) clearTimeout(rechargementResume)
   rechargementResume = setTimeout(chargerResume, 300)
 })
@@ -275,7 +533,9 @@ onUnmounted(() => {
 const titreConversation = computed(() => {
   const s = selection.value
   if (!s) return 'Messagerie'
-  return s.type === 'fil' ? 'Fil général' : (interlocuteur.value?.nom ?? '…')
+  if (s.type === 'fil') return 'Fil général'
+  if (s.type === 'groupe') return groupe.value?.nom ?? resume.value.groupes.find(g => g.id === s.groupeId)?.nom ?? '…'
+  return interlocuteur.value?.nom ?? '…'
 })
 // Titre de la barre du haut (téléphone) : seulement pour la page, pas pour le panneau flottant.
 if (!props.compact) usePageTitle(() => (etroit.value && selection.value ? titreConversation.value : 'Messagerie'))
@@ -397,6 +657,45 @@ async function defilerEnBas() {
           </span>
         </button>
 
+        <div class="msg__section msg__section--actions">
+          <span>Groupes</span>
+          <v-btn
+            v-if="resume.peutCreerGroupe"
+            variant="text"
+            color="primary"
+            size="x-small"
+            prepend-icon="mdi-account-multiple-plus-outline"
+            @click="ouvrirCreationGroupe"
+          >
+            Nouveau groupe
+          </v-btn>
+        </div>
+        <div v-if="!chargementResume && !groupesFiltres.length" class="msg__vide msg__vide--petit">
+          {{ recherche ? 'Aucun groupe trouvé.' : (resume.peutCreerGroupe ? 'Aucun groupe : créez-en un pour une discussion ciblée.' : 'Vous ne faites partie d’aucun groupe.') }}
+        </div>
+        <button
+          v-for="g in groupesFiltres"
+          :key="`g-${g.id}`"
+          type="button"
+          class="msg__element"
+          :class="{ 'msg__element--actif': cle === `g:${g.id}` }"
+          @click="ouvrir({ type: 'groupe', groupeId: g.id })"
+        >
+          <span class="msg__avatar msg__avatar--groupe" :style="{ '--teinte': teinte(g.id + 3) }"><v-icon icon="mdi-account-multiple" size="22" /></span>
+          <span class="msg__element-corps">
+            <span class="msg__element-ligne">
+              <span class="msg__element-nom">{{ g.nom }}</span>
+              <span class="msg__element-heure">{{ quand(g.dernierMessage?.envoyeLe) }}</span>
+            </span>
+            <span class="msg__element-ligne">
+              <span class="msg__element-apercu" :class="{ 'msg__element-apercu--fort': g.nonLus > 0 }">
+                {{ g.dernierMessage ? apercu(g.dernierMessage, true) : `${g.nombreMembres} membres · ${g.objectif}` }}
+              </span>
+              <span v-if="g.nonLus > 0" class="msg__pastille">{{ g.nonLus > 99 ? '99+' : g.nonLus }}</span>
+            </span>
+          </span>
+        </button>
+
         <div class="msg__section">Messages privés</div>
 
         <div v-if="chargementResume" class="msg__vide"><v-progress-circular indeterminate size="22" width="2" /></div>
@@ -444,15 +743,29 @@ async function defilerEnBas() {
             @click="ouvrir(null)"
           />
           <span v-if="selection.type === 'fil'" class="msg__avatar msg__avatar--fil"><v-icon icon="mdi-account-group" size="22" /></span>
+          <span v-else-if="selection.type === 'groupe'" class="msg__avatar msg__avatar--groupe" :style="{ '--teinte': teinte(selection.groupeId + 3) }"><v-icon icon="mdi-account-multiple" size="22" /></span>
           <span v-else class="msg__avatar" :style="{ '--teinte': teinte(selection.agentId) }">{{ initiales(interlocuteur?.nom ?? '?') }}</span>
           <div class="msg__fil-titres">
             <div class="msg__fil-titre">{{ titreConversation }}</div>
             <div class="msg__fil-sous-titre">
               <template v-if="selection.type === 'fil'">Tous les agents · visible par tous</template>
+              <template v-else-if="selection.type === 'groupe'">
+                <template v-if="groupe">{{ groupe.membres.length }} membres · {{ groupe.objectif }}</template>
+                <template v-else>Groupe de discussion</template>
+              </template>
               <template v-else-if="interlocuteur && !interlocuteur.actif">Compte désactivé</template>
               <template v-else>{{ interlocuteur?.fonction || 'Conversation privée' }}</template>
             </div>
           </div>
+          <v-spacer />
+          <v-btn
+            v-if="selection.type === 'groupe' && groupe"
+            icon="mdi-information-outline"
+            variant="text"
+            size="small"
+            aria-label="Infos du groupe"
+            @click="dialogueInfos = true"
+          />
         </header>
 
         <div ref="zone" class="msg__messages">
@@ -468,6 +781,9 @@ async function defilerEnBas() {
           <div v-else-if="!messages.length" class="msg__vide msg__vide--centre">
             <v-icon icon="mdi-chat-outline" size="40" class="mb-2" />
             <template v-if="selection.type === 'fil'">Aucun message dans le fil général. Lancez la discussion !</template>
+            <template v-else-if="selection.type === 'groupe'">
+              Aucun message dans ce groupe.<br><span v-if="groupe" class="msg__objectif">Objectif : {{ groupe.objectif }}</span>
+            </template>
             <template v-else>Démarrez la conversation avec {{ interlocuteur?.nom ?? 'cet agent' }}.</template>
           </div>
 
@@ -479,7 +795,7 @@ async function defilerEnBas() {
               :class="{ 'msg__rangee--mien': l.mien, 'msg__rangee--tete': l.tete }"
             >
               <span
-                v-if="!l.mien && selection.type === 'fil'"
+                v-if="!l.mien && selection.type !== 'prive'"
                 class="msg__avatar msg__avatar--petit"
                 :class="{ 'msg__avatar--cache': !l.fin }"
                 :style="{ '--teinte': teinte(l.m.auteurId) }"
@@ -487,13 +803,13 @@ async function defilerEnBas() {
               >{{ initiales(l.m.auteurNom) }}</span>
               <div class="msg__bulle" :class="{ 'msg__bulle--mien': l.mien, 'msg__bulle--fin': l.fin }">
                 <div
-                  v-if="!l.mien && l.tete && selection.type === 'fil'"
+                  v-if="!l.mien && l.tete && selection.type !== 'prive'"
                   class="msg__auteur"
                   :style="{ color: teinte(l.m.auteurId) }"
                 >
                   {{ l.m.auteurNom }}<span v-if="l.m.auteurFonction" class="msg__fonction"> · {{ l.m.auteurFonction }}</span>
                 </div>
-                <div class="msg__texte">{{ l.m.contenu }}</div>
+                <div class="msg__texte"><template v-for="(seg, k) in segments(l.m)" :key="k"><span v-if="seg.id" class="msg__mention" :class="{ 'msg__mention--moi': seg.id === moi, 'msg__mention--mien': l.mien }">{{ seg.t }}</span><template v-else>{{ seg.t }}</template></template></div>
                 <div class="msg__heure" :title="new Date(l.m.envoyeLe).toLocaleString('fr-FR')">{{ heure(l.m.envoyeLe) }}</div>
               </div>
             </div>
@@ -504,12 +820,41 @@ async function defilerEnBas() {
           {{ erreur }}
         </v-alert>
 
-        <form class="msg__saisie" @submit.prevent="envoyer">
+        <form ref="zoneSaisie" class="msg__saisie" @submit.prevent="envoyer">
+          <div v-if="suggestions.length" class="msg__suggestions" role="listbox" aria-label="Mentionner un agent">
+            <button
+              v-for="(a, i) in suggestions"
+              :key="a.id"
+              type="button"
+              role="option"
+              class="msg__suggestion"
+              :class="{ 'msg__suggestion--active': i === indexSuggestion }"
+              :aria-selected="i === indexSuggestion"
+              @mousedown.prevent="choisirMention(a)"
+              @mouseenter="indexSuggestion = i"
+            >
+              <span class="msg__avatar msg__avatar--petit" :style="{ '--teinte': teinte(a.id) }">{{ initiales(a.nom) }}</span>
+              <span class="msg__element-corps">
+                <span class="msg__element-nom">{{ a.nom }}</span>
+                <span class="msg__element-apercu">{{ a.fonction || 'Agent' }}</span>
+              </span>
+            </button>
+          </div>
+          <v-btn
+            v-if="candidatsMention.length && peutEcrire"
+            icon="mdi-at"
+            variant="text"
+            size="small"
+            class="msg__arobase"
+            aria-label="Mentionner un agent"
+            title="Mentionner un agent (@)"
+            @click="insererArobase"
+          />
           <v-textarea
             ref="saisie"
             v-model="texte"
             class="msg__zone-texte"
-            :placeholder="peutEcrire ? 'Écrire un message…' : 'Ce compte est désactivé : il ne reçoit plus de messages.'"
+            :placeholder="peutEcrire ? (candidatsMention.length ? 'Écrire un message… (@ pour mentionner)' : 'Écrire un message…') : 'Ce compte est désactivé : il ne reçoit plus de messages.'"
             :disabled="!peutEcrire"
             variant="solo-filled"
             flat
@@ -522,6 +867,9 @@ async function defilerEnBas() {
             :counter="texte.length > 3500 ? 4000 : undefined"
             maxlength="4000"
             @keydown="toucheSaisie"
+            @keyup="toucheRelachee"
+            @click="analyserMention"
+            @blur="requeteMention = null"
           />
           <v-btn
             type="submit"
@@ -533,7 +881,9 @@ async function defilerEnBas() {
             aria-label="Envoyer"
           />
         </form>
-        <div v-if="!compact" class="msg__aide">Entrée pour envoyer · Maj + Entrée pour aller à la ligne</div>
+        <div v-if="!compact" class="msg__aide">
+          Entrée pour envoyer · Maj + Entrée pour aller à la ligne<template v-if="candidatsMention.length"> · @ pour mentionner un agent</template>
+        </div>
       </template>
 
       <div v-else class="msg__vide msg__vide--centre">
@@ -581,6 +931,136 @@ async function defilerEnBas() {
             </span>
           </button>
         </v-card-text>
+      </v-card>
+    </v-dialog>
+
+    <!-- ── Création / modification d'un groupe (DFIN, DA) ─────────────────────────────────────────────────── -->
+    <v-dialog v-model="dialogueGroupe" max-width="560" :fullscreen="display.xs.value" scrollable>
+      <v-card rounded="xl">
+        <v-card-title class="d-flex align-center">
+          <span>{{ groupeEnEdition ? 'Modifier le groupe' : 'Nouveau groupe de discussion' }}</span>
+          <v-spacer />
+          <v-btn icon="mdi-close" variant="text" size="small" aria-label="Fermer" @click="dialogueGroupe = false" />
+        </v-card-title>
+        <v-card-text>
+          <v-text-field
+            v-model="formGroupe.nom"
+            label="Nom du groupe"
+            variant="outlined"
+            density="comfortable"
+            maxlength="120"
+            counter="120"
+            autofocus
+          />
+          <v-textarea
+            v-model="formGroupe.objectif"
+            label="Objectif du groupe"
+            placeholder="Ex. : préparer la clôture de l’exercice 2026"
+            variant="outlined"
+            density="comfortable"
+            rows="2"
+            auto-grow
+            maxlength="1000"
+            counter="1000"
+            class="mt-2"
+          />
+          <v-autocomplete
+            v-model="formGroupe.membres"
+            :items="membresPossibles"
+            :loading="!agents.length"
+            label="Membres"
+            placeholder="Choisir les agents"
+            variant="outlined"
+            density="comfortable"
+            multiple
+            chips
+            closable-chips
+            clearable
+            class="mt-2"
+            :hint="`${formGroupe.membres.length} agent(s) choisi(s) · vous faites partie du groupe`"
+            persistent-hint
+          >
+            <template #item="{ props: p, item }">
+              <v-list-item v-bind="p" :subtitle="item.raw.subtitle">
+                <template #prepend>
+                  <span class="msg__avatar msg__avatar--petit mr-3" :style="{ '--teinte': teinte(item.raw.value) }">{{ initiales(item.raw.title) }}</span>
+                </template>
+              </v-list-item>
+            </template>
+          </v-autocomplete>
+          <v-alert v-if="erreurGroupe" type="error" variant="tonal" density="compact" class="mt-3">{{ erreurGroupe }}</v-alert>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="dialogueGroupe = false">Annuler</v-btn>
+          <v-btn color="primary" variant="flat" :loading="enregistrementGroupe" @click="enregistrerGroupe">
+            {{ groupeEnEdition ? 'Enregistrer' : 'Créer le groupe' }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- ── Infos du groupe ouvert ─────────────────────────────────────────────────────────────────────────── -->
+    <v-dialog v-model="dialogueInfos" max-width="480" :fullscreen="display.xs.value" scrollable>
+      <v-card v-if="groupe" rounded="xl">
+        <v-card-title class="d-flex align-center">
+          <span class="text-truncate">{{ groupe.nom }}</span>
+          <v-spacer />
+          <v-btn icon="mdi-close" variant="text" size="small" aria-label="Fermer" @click="dialogueInfos = false" />
+        </v-card-title>
+        <v-card-text>
+          <div class="msg__section pa-0 mb-1">Objectif</div>
+          <p class="msg__objectif-texte">{{ groupe.objectif }}</p>
+          <div class="text-caption text-medium-emphasis mt-2">
+            Créé par {{ groupe.createur?.nom ?? 'un compte supprimé' }} le {{ new Date(groupe.creeLe).toLocaleDateString('fr-FR') }}
+          </div>
+          <div class="msg__section pa-0 mt-4 mb-1">{{ groupe.membres.length }} membres</div>
+          <div v-for="a in groupe.membres" :key="a.id" class="d-flex align-center ga-3 py-1">
+            <span class="msg__avatar msg__avatar--petit" :style="{ '--teinte': teinte(a.id) }">{{ initiales(a.nom) }}</span>
+            <div class="msg__element-corps">
+              <span class="msg__element-nom">{{ a.nom }}<span v-if="a.id === moi" class="text-medium-emphasis font-weight-regular"> (vous)</span></span>
+              <span class="msg__element-apercu">{{ a.actif ? (a.fonction || 'Agent') : 'Compte désactivé' }}</span>
+            </div>
+            <v-chip v-if="groupe.createur?.id === a.id" size="x-small" variant="tonal" color="primary">Créateur</v-chip>
+          </div>
+        </v-card-text>
+        <v-card-actions class="flex-wrap">
+          <v-btn
+            v-if="groupe.createur?.id !== moi"
+            color="error"
+            variant="text"
+            prepend-icon="mdi-exit-run"
+            @click="confirmation = 'quitter'"
+          >
+            Quitter
+          </v-btn>
+          <v-btn v-if="groupe.modifiable" color="error" variant="text" prepend-icon="mdi-delete-outline" @click="confirmation = 'supprimer'">
+            Supprimer
+          </v-btn>
+          <v-spacer />
+          <v-btn v-if="groupe.modifiable" color="primary" variant="flat" prepend-icon="mdi-pencil" @click="ouvrirModificationGroupe">
+            Modifier
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-dialog :model-value="!!confirmation" max-width="440" @update:model-value="confirmation = null">
+      <v-card v-if="groupe" rounded="xl">
+        <v-card-title>{{ confirmation === 'supprimer' ? 'Supprimer le groupe ?' : 'Quitter le groupe ?' }}</v-card-title>
+        <v-card-text>
+          <template v-if="confirmation === 'supprimer'">
+            « {{ groupe.nom }} » et tous ses messages seront supprimés pour ses {{ groupe.membres.length }} membres.
+          </template>
+          <template v-else>Vous ne verrez plus « {{ groupe.nom }} » ni ses messages.</template>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="confirmation = null">Annuler</v-btn>
+          <v-btn color="error" variant="flat" :loading="actionGroupe" @click="confirmerActionGroupe">
+            {{ confirmation === 'supprimer' ? 'Supprimer' : 'Quitter' }}
+          </v-btn>
+        </v-card-actions>
       </v-card>
     </v-dialog>
   </div>
@@ -688,6 +1168,28 @@ async function defilerEnBas() {
 
 .msg__vide { display: flex; flex-direction: column; align-items: center; padding: 18px 12px; color: var(--ink-soft); font-size: 0.88rem; text-align: center; }
 .msg__vide--centre { flex: 1; justify-content: center; }
+.msg__vide--petit { padding: 6px 12px 10px; font-size: 0.8rem; }
+.msg__section--actions { display: flex; align-items: center; justify-content: space-between; padding-right: 2px; }
+.msg__avatar--groupe { color: #fff; background: linear-gradient(135deg, var(--teinte), color-mix(in srgb, var(--teinte) 60%, #111827)); }
+.msg__objectif { display: inline-block; margin-top: 6px; font-size: 0.82rem; color: var(--ink-faint); max-width: 420px; }
+.msg__objectif-texte { margin: 0; white-space: pre-wrap; color: var(--ink); }
+
+/* Mentions « @agent » */
+.msg__mention { font-weight: 650; color: var(--color-primary); }
+.msg__mention--moi { padding: 0 3px; border-radius: 5px; background: color-mix(in srgb, var(--color-primary) 16%, transparent); }
+.msg__mention--mien { color: #fff; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.5); text-underline-offset: 2px; background: none; }
+.msg__saisie { position: relative; }
+.msg__arobase { align-self: center; flex: 0 0 auto; }
+.msg__suggestions {
+  position: absolute; left: 12px; right: 12px; bottom: calc(100% + 4px); z-index: 5; max-height: 280px; overflow-y: auto;
+  padding: 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--hairline);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+}
+.msg__suggestion {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: none; border-radius: 10px;
+  background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.msg__suggestion--active { background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
 
 /* Panneau flottant : remplit le panneau, sans cadre propre. */
 .msg--compact { height: 100%; min-height: 0; }

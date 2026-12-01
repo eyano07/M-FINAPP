@@ -9,22 +9,35 @@ export interface MessageItem {
   auteurFonction?: string | null
   contenu: string
   envoyeLe: string
+  /** Agents mentionnés (« @Prénom Nom »). */
+  mentions?: Array<{ id: number; nom: string }>
 }
 
-/** Nouveau message reçu en direct (événement `messagerie` du flux des notifications). */
+/**
+ * Événement `messagerie` du flux des notifications : un nouveau message, ou (groupe, `message` nul) un groupe créé,
+ * modifié ou supprimé.
+ */
 export interface EvenementMessagerie {
-  canal: 'FIL' | 'PRIVE'
-  /** Conversation privée : l'autre participant, vu par l'agent connecté. Nul pour le fil général. */
+  canal: 'FIL' | 'PRIVE' | 'GROUPE'
+  /** Conversation privée : l'autre participant, vu par l'agent connecté ; groupe : le groupe. Nul pour le fil général. */
   avecId: number | null
-  message: MessageItem
+  message: MessageItem | null
 }
 
-/** Conversation ouverte : le fil général ou la conversation privée avec un agent. */
-export type Selection = { type: 'fil' } | { type: 'prive'; agentId: number }
+/** Conversation ouverte : le fil général, la conversation privée avec un agent ou un groupe de discussion. */
+export type Selection = { type: 'fil' } | { type: 'prive'; agentId: number } | { type: 'groupe'; groupeId: number }
 
-/** Clé d'une conversation : `fil` pour le fil général, `p:<agent>` pour une conversation privée. */
-export function cleConversation(canal: 'FIL' | 'PRIVE', avecId: number | null): string {
-  return canal === 'FIL' ? 'fil' : `p:${avecId}`
+/** Clé d'une conversation : `fil`, `p:<agent>` (conversation privée) ou `g:<groupe>`. */
+export function cleConversation(canal: 'FIL' | 'PRIVE' | 'GROUPE', avecId: number | null): string {
+  return canal === 'FIL' ? 'fil' : canal === 'GROUPE' ? `g:${avecId}` : `p:${avecId}`
+}
+
+/** Paramètres d'adresse de la page /messagerie pour cette conversation. */
+export function querySelection(s: Selection | null): Record<string, string> {
+  if (s === null) return {}
+  if (s.type === 'fil') return { canal: 'fil' }
+  if (s.type === 'groupe') return { groupe: String(s.groupeId) }
+  return { avec: String(s.agentId) }
 }
 
 /**
@@ -73,7 +86,7 @@ export const useMessagerieStore = defineStore('messagerie', {
       const moi = useAuthStore().user?.id
       const visible = import.meta.client && document.visibilityState === 'visible'
       const ouverte = visible && this.ouverte === cleConversation(evenement.canal, evenement.avecId)
-      if (evenement.message.auteurId !== moi && !ouverte) this.nonLus++
+      if (evenement.message && evenement.message.auteurId !== moi && !ouverte) this.nonLus++
     },
   },
 })

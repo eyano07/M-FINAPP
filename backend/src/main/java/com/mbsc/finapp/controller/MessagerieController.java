@@ -3,15 +3,20 @@ package com.mbsc.finapp.controller;
 import com.mbsc.finapp.dto.messagerie.AgentResponse;
 import com.mbsc.finapp.dto.messagerie.ConversationResponse;
 import com.mbsc.finapp.dto.messagerie.EnvoiMessageRequest;
+import com.mbsc.finapp.dto.messagerie.GroupeRequest;
+import com.mbsc.finapp.dto.messagerie.GroupeResponse;
 import com.mbsc.finapp.dto.messagerie.MessageResponse;
 import com.mbsc.finapp.dto.messagerie.MessagerieResumeResponse;
 import com.mbsc.finapp.dto.messagerie.NonLusResponse;
+import com.mbsc.finapp.service.MessagerieGroupeService;
 import com.mbsc.finapp.service.MessagerieService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -29,6 +34,7 @@ import java.util.List;
 public class MessagerieController {
 
     private final MessagerieService service;
+    private final MessagerieGroupeService groupes;
 
     /** Liste de gauche : fil général et conversations privées, avec leurs non-lus. */
     @GetMapping
@@ -56,7 +62,7 @@ public class MessagerieController {
 
     @PostMapping("/fil")
     public MessageResponse envoyerFil(@Valid @RequestBody EnvoiMessageRequest requete) {
-        return service.envoyerFil(requete.contenu());
+        return service.envoyerFil(requete.contenu(), requete.mentionsOuVide());
     }
 
     @PostMapping("/fil/lu")
@@ -91,5 +97,49 @@ public class MessagerieController {
     @PostMapping("/prives/{agentId}/lu")
     public void marquerLuAvec(@PathVariable Long agentId) {
         service.marquerLuAvec(agentId);
+    }
+
+    // --- Groupes de discussion (créés par le DFIN ou le DA, visibles de leurs seuls membres) -------------------------
+
+    @PostMapping("/groupes")
+    public GroupeResponse creerGroupe(@Valid @RequestBody GroupeRequest requete) {
+        return groupes.creer(requete);
+    }
+
+    @GetMapping("/groupes/{groupeId}/details")
+    public GroupeResponse groupe(@PathVariable Long groupeId) {
+        return groupes.detail(groupeId);
+    }
+
+    @PutMapping("/groupes/{groupeId}")
+    public GroupeResponse modifierGroupe(@PathVariable Long groupeId, @Valid @RequestBody GroupeRequest requete) {
+        return groupes.modifier(groupeId, requete);
+    }
+
+    @DeleteMapping("/groupes/{groupeId}")
+    public void supprimerGroupe(@PathVariable Long groupeId) {
+        groupes.supprimer(groupeId);
+    }
+
+    @PostMapping("/groupes/{groupeId}/quitter")
+    public void quitterGroupe(@PathVariable Long groupeId) {
+        groupes.quitter(groupeId);
+    }
+
+    @GetMapping("/groupes/{groupeId}")
+    public List<MessageResponse> messagesGroupe(@PathVariable Long groupeId,
+                                                @RequestParam(required = false) Long avant,
+                                                @RequestParam(required = false) Long apres) {
+        return groupes.messages(groupeId, avant, apres);
+    }
+
+    @PostMapping("/groupes/{groupeId}/messages")
+    public MessageResponse envoyerGroupe(@PathVariable Long groupeId, @Valid @RequestBody EnvoiMessageRequest requete) {
+        return groupes.envoyer(groupeId, requete.contenu(), requete.mentionsOuVide());
+    }
+
+    @PostMapping("/groupes/{groupeId}/lu")
+    public void marquerGroupeLu(@PathVariable Long groupeId) {
+        groupes.marquerLu(groupeId);
     }
 }
