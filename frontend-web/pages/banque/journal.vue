@@ -68,6 +68,7 @@ const fmtDate = (d: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : ''
 
 <template>
   <div>
+    <CaisseOngletsTresorerie />
     <div class="page-head">
       <div>
         <h1 class="page-title">Journal de banque</h1>
