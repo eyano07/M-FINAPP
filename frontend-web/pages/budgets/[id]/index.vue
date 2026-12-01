@@ -136,8 +136,8 @@ onUnmounted(() => {
 // Actions lourdes de conséquences : confirmation préalable.
 const CONFIRMATIONS = computed<Record<string, { titre: string, texte: string, bouton: string, couleur: string }>>(() => ({
   soumettre: estDfin.value
-    ? { titre: `Soumettre au ${lDA.value} ?`, texte: `Le budget ne sera plus modifiable tant que le ${lDA.value} ne l’aura pas approuvé ou rejeté.`, bouton: 'Soumettre', couleur: 'blue' }
-    : { titre: `Soumettre au ${lDFIN.value} ?`, texte: `Le ${lDFIN.value} le vérifie puis le transmet au ${lDA.value} pour approbation. Il ne sera plus modifiable d’ici là.`, bouton: 'Soumettre', couleur: 'blue' },
+    ? { titre: `Soumettre au ${lDA.value} ?`, texte: `Le budget part chez le ${lDA.value} pour approbation. Pour l’ajuster d’ici sa décision, ouvrez une simulation (brouillon de travail), puis mettez à jour le budget envoyé.`, bouton: 'Soumettre', couleur: 'blue' }
+    : { titre: `Soumettre au ${lDFIN.value} ?`, texte: `Le ${lDFIN.value} le vérifie puis le transmet au ${lDA.value} pour approbation. Pour l’ajuster d’ici là, ouvrez une simulation (brouillon de travail), puis mettez à jour le budget envoyé.`, bouton: 'Soumettre', couleur: 'blue' },
   verifier: { titre: `Transmettre au ${lDA.value} ?`, texte: `Vous avez vérifié ce budget : il part chez le ${lDA.value} pour approbation.`, bouton: 'Transmettre au DA', couleur: 'orange' },
   demarrer: { titre: 'Mettre ce budget en exécution ?', texte: `Il contrôlera désormais les notes de frais de « ${budget.value?.libellePeriode || ''} » : toute dépense non budgétée ou en dépassement (y compris d’un service sur son enveloppe) sera signalée.`, bouton: 'Mettre en exécution', couleur: 'teal' },
   cloturer: { titre: 'Clôturer ce budget ?', texte: 'Il ne contrôlera plus les notes de frais et restera consultable.', bouton: 'Clôturer', couleur: 'brown' },
