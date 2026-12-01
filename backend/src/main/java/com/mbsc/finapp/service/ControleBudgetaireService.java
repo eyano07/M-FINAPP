@@ -125,7 +125,8 @@ public class ControleBudgetaireService {
     Optional<String> budgetsEnAttente(int exercice, int mois) {
         List<Budget> enAttente = budgetRepository.findByExercice(exercice).stream()
             .filter(b -> !b.estSecondaire())
-            .filter(b -> b.couvreMois(mois) && (b.getStatut() == StatutBudget.APPROUVE || b.getStatut() == StatutBudget.SOUMIS))
+            .filter(b -> b.couvreMois(mois) && (b.getStatut() == StatutBudget.APPROUVE || b.getStatut() == StatutBudget.SOUMIS
+                || b.getStatut() == StatutBudget.A_VERIFIER_DFIN))
             .sorted(Comparator.comparing((Budget b) -> b.getStatut() == StatutBudget.APPROUVE ? 0 : 1).thenComparing(Budget::getReference))
             .toList();
         if (enAttente.isEmpty()) {
@@ -133,6 +134,8 @@ public class ControleBudgetaireService {
         }
         List<String> approuves = enAttente.stream().filter(b -> b.getStatut() == StatutBudget.APPROUVE).map(ControleBudgetaireService::designation).toList();
         List<String> soumis = enAttente.stream().filter(b -> b.getStatut() == StatutBudget.SOUMIS).map(ControleBudgetaireService::designation).toList();
+        List<String> aVerifier = enAttente.stream().filter(b -> b.getStatut() == StatutBudget.A_VERIFIER_DFIN)
+            .map(ControleBudgetaireService::designation).toList();
         StringBuilder texte = new StringBuilder();
         if (!approuves.isEmpty()) {
             texte.append(approuves.size() == 1
@@ -147,6 +150,13 @@ public class ControleBudgetaireService {
             }
             texte.append(soumis.size() == 1 ? "Le budget " + soumis.get(0) + " attend l'approbation du DA."
                 : "Les budgets " + String.join(", ", soumis) + " attendent l'approbation du DA.");
+        }
+        if (!aVerifier.isEmpty()) {
+            if (texte.length() > 0) {
+                texte.append(' ');
+            }
+            texte.append(aVerifier.size() == 1 ? "Le budget " + aVerifier.get(0) + " attend la vérification du DFIN."
+                : "Les budgets " + String.join(", ", aVerifier) + " attendent la vérification du DFIN.");
         }
         return Optional.of(texte.toString());
     }
@@ -213,17 +223,43 @@ public class ControleBudgetaireService {
      */
     /**
      * Budget d'une dépense déduit de ses comptes (27/11/2026), sans choix du demandeur : le budget secondaire en exécution
-     * à cette date (budget d'un projet) qui prévoit l'un de ces comptes, le plus ancien s'il y en a plusieurs ; vide =
-     * budget principal.
+     * à cette date (budget d'un projet) qui prévoit tous ces comptes de dépense, le plus ancien s'il y en a plusieurs ;
+     * vide = budget principal (aussi quand il prévoit déjà ces comptes, sauf des comptes de projet).
      */
     public Optional<Budget> budgetSecondaireDeduit(java.util.Collection<String> comptes, LocalDate date) {
-        if (comptes.isEmpty()) {
+        // Audit du 01/12/2026 : un seul compte prévu par un budget secondaire suffisait à y faire basculer toute la note ;
+        // une note mêlant un achat de projet et une dépense courante passait ainsi entièrement hors budget, et un budget
+        // secondaire prévoyant un compte courant (6011...) attirait toutes les notes de ce compte. Désormais : seules les
+        // lignes de dépense budgétaire comptent, le budget secondaire doit les couvrir TOUTES, et si le budget principal
+        // les couvre aussi, il reste prioritaire, sauf pour des comptes de projet (« Projet — … »).
+        List<CompteOHADA> depenses = comptes.stream().distinct()
+            .map(n -> compteRepository.findByNumero(n.trim()).orElse(null))
+            .filter(Objects::nonNull)
+            .filter(c -> MoteurBudgetaire.estDepenseBudgetaire(c.getNumero(), c.getClasse(), c.getType()))
+            .toList();
+        if (depenses.isEmpty()) {
             return Optional.empty();
         }
-        return budgetRepository.findByExerciceAndStatut(date.getYear(), StatutBudget.EN_EXECUTION).stream()
+        List<String> numeros = depenses.stream().map(CompteOHADA::getNumero).toList();
+        Optional<Budget> secondaire = budgetRepository.findByExerciceAndStatut(date.getYear(), StatutBudget.EN_EXECUTION).stream()
             .filter(b -> b.estSecondaire() && b.couvreMois(date.getMonthValue()))
-            .filter(b -> b.getLignes().stream().anyMatch(l -> comptes.contains(l.getCompte().getNumero())))
+            .filter(b -> couvreTout(b, numeros))
             .min(Comparator.comparing(Budget::racineId));
+        if (secondaire.isEmpty()) {
+            return Optional.empty();
+        }
+        boolean toutProjet = depenses.stream()
+            .allMatch(c -> com.mbsc.finapp.service.projet.ComptesProjetService.estCompteProjet(c.getLibelle()));
+        if (!toutProjet && budgetEnExecution(date.getYear(), date.getMonthValue()).filter(b -> couvreTout(b, numeros)).isPresent()) {
+            return Optional.empty();   // le budget principal prévoit déjà ces dépenses
+        }
+        return secondaire;
+    }
+
+    /** Vrai si chacun de ces comptes est couvert par une ligne du budget (le compte lui-même ou l'un de ses parents). */
+    private static boolean couvreTout(Budget budget, List<String> numeros) {
+        ImputationBudgetaire imputation = ImputationBudgetaire.de(budget);
+        return numeros.stream().allMatch(n -> imputation.ligneConsolidee(n) != null);
     }
 
     Optional<Budget> budgetSecondaireEnExecution(Budget choisi, LocalDate date) {

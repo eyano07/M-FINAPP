@@ -246,6 +246,20 @@ public final class AuditLibelles {
         r("POST", "/logistique/minerais/camions/{}/dupliquer", "Duplication d'un camion de minerai");
         r("DELETE", "/logistique/minerais/camions/charges/{}", "Suppression d'une charge d'un camion de minerai");
         r("DELETE", "/logistique/minerais/camions/modeles/{}", "Suppression d'un modèle de charges de camion");
+        // Projets et consommables (audit du 01/12/2026 : ces actions n'avaient qu'un libellé générique au journal).
+        r("POST", "/logistique/projets", "Création d'un projet");
+        r("PUT", "/logistique/projets/{}", "Modification du projet n° {0}");
+        r("DELETE", "/logistique/projets/{}", "Suppression du projet n° {0}");
+        r("PUT", "/logistique/projets/{}/besoins", "Liste de besoins du projet n° {0} enregistrée");
+        r("POST", "/logistique/projets/{}/envoyer", "Projet n° {0} envoyé au comptable");
+        r("POST", "/logistique/projets/{}/cloturer", "Clôture du projet n° {0}");
+        r("POST", "/logistique/projets/{}/mouvements", "Mouvement de stock du projet n° {0}");
+        r("POST", "/logistique/projets/articles/{}/affectation", "Affectation au projet du bien n° {0} du stock des projets");
+        r("POST", "/logistique/projets/acquisitions/{}/affectation", "Affectation au projet de l'immobilisation n° {0}");
+        r("POST", "/logistique/projets/synchroniser", "Synchronisation du stock des projets avec les notes payées");
+        r("POST", "/logistique/consommables/sorties", "Sortie de consommables");
+        r("POST", "/budgets/projets/{}/retourner", "Projet n° {0} retourné à la logistique");
+        r("POST", "/budgets/projets/{}/budget", "Création du budget du projet n° {0}");
         r("POST", "/transport/vehicules", "Création d'un véhicule");
         r("PUT", "/transport/vehicules/{}", "Modification d'un véhicule");
         r("POST", "/transport/trajets", "Création d'un trajet");

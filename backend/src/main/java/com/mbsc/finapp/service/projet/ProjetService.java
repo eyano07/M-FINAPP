@@ -316,6 +316,16 @@ public class ProjetService {
         if (!"BUDGETE".equals(p.statut())) {
             throw new TransitionInvalideException("Seul un projet budgété se clôture.");
         }
+        // Audit du 01/12/2026 : pas de clôture avec des biens encore en stock (sauf les immobilisations amorties, qui
+        // restent au projet) ; ils sont sortis (utilisés) ou retournés au stock des projets d'abord.
+        List<String> restants = articles(id).stream()
+            .filter(a -> a.solde().signum() > 0 && !(a.estAcquisition() && a.amortissable()))
+            .map(a -> a.designation() + " (" + a.solde().stripTrailingZeros().toPlainString() + ")")
+            .toList();
+        if (!restants.isEmpty()) {
+            throw new TransitionInvalideException("Le projet " + p.code() + " a encore des biens en stock : "
+                + String.join(", ", restants) + ". Sortez-les ou retournez-les au stock des projets avant de le clôturer.");
+        }
         jdbc.update("update projets set statut = 'CLOTURE' where id = ?", id);
         return projet(id);
     }
@@ -327,6 +337,8 @@ public class ProjetService {
     @PreAuthorize(ECRITURE)
     @Transactional
     public Detail mouvement(Long projetId, MouvementRequest r) {
+        verrouiller(r.articleId());   // audit du 01/12/2026 : deux mouvements simultanés ne rendent plus le solde négatif
+        exigerProjetActif(projet(projetId));
         Article a = article(r.articleId());
         if (a.projetId() == null || !a.projetId().equals(projetId)) {
             throw new IllegalArgumentException("Cet article n'appartient pas à ce projet.");
@@ -384,6 +396,7 @@ public class ProjetService {
     @PreAuthorize(ECRITURE)
     @Transactional
     public Article affecterArticle(Long articleId, AffectationRequest r) {
+        verrouiller(articleId);   // audit du 01/12/2026 : deux affectations simultanées ne dépassent plus le stock commun
         Article a = article(articleId);
         if (a.projetId() != null) {
             throw new IllegalArgumentException("Cet article est déjà dans un projet : retournez-le d'abord au stock des projets.");
@@ -392,6 +405,7 @@ public class ProjetService {
             throw new IllegalArgumentException("Choisissez le projet qui reçoit le bien.");
         }
         Projet cible = projet(r.projetId());
+        exigerProjetActif(cible);
         BigDecimal q = (r.quantite() == null ? a.solde() : r.quantite()).setScale(3, RoundingMode.HALF_UP);
         exigerPositive(q);
         if (a.solde().compareTo(q) < 0) throw stockInsuffisant(a);
@@ -409,7 +423,7 @@ public class ProjetService {
     @PreAuthorize(ECRITURE)
     @Transactional
     public Acquisition affecterAcquisition(Long immobilisationId, AffectationRequest r) {
-        if (r.projetId() != null) projet(r.projetId());
+        if (r.projetId() != null) exigerProjetActif(projet(r.projetId()));
         // Affectation définitive : une acquisition déjà affectée à un projet n'en change plus.
         Long actuel = jdbc.query("select projet_id from immobilisations where id = ?", (rs, i) -> (Long) rs.getObject(1), immobilisationId)
             .stream().findFirst().orElse(null);
@@ -470,11 +484,16 @@ public class ProjetService {
 
     /** Dépenses en USD ; l'engagé convertit les notes en francs au taux d'engagement, sinon au taux du jour. */
     public Depenses depenses(Projet p) {
+        // Prévu : la dernière version exécutée de la lignée du budget (révisions de révisions comprises, audit du
+        // 01/12/2026 : seule la première révision était suivie), à défaut la version initiale.
         BigDecimal prevuBudget = p.budgetId() == null ? null : jdbc.queryForObject("""
-            select coalesce(sum(lb.montant_prevu), 0) from lignes_budget lb join budgets b on b.id = lb.budget_id
-            where b.id = (select coalesce(max(r.id), ?) from budgets r
-                          where (r.id = ? or r.revision_de_id = ?) and r.statut in ('EN_EXECUTION', 'CLOTURE'))
-            """, BigDecimal.class, p.budgetId(), p.budgetId(), p.budgetId());
+            with recursive lignee as (
+                select r.id, r.statut from budgets r where r.id = ?
+                union all
+                select r2.id, r2.statut from budgets r2 join lignee on r2.revision_de_id = lignee.id)
+            select coalesce(sum(lb.montant_prevu), 0) from lignes_budget lb
+            where lb.budget_id = coalesce((select max(id) from lignee where statut in ('EN_EXECUTION', 'CLOTURE')), ?)
+            """, BigDecimal.class, p.budgetId(), p.budgetId());
         BigDecimal taux = tauxDuJour();
         List<NoteLiee> notes = jdbc.query("""
             select n.id, n.reference, n.objet, n.statut,
@@ -531,6 +550,21 @@ public class ProjetService {
                 insert into projet_articles (projet_id, designation, unite, nature, compte_id, ordre)
                 values (?, ?, ?, ?, ?, 1000) returning id
                 """, Long.class, projetCibleId, source.designation(), source.unite(), source.nature(), source.compteId()));
+    }
+
+    /** Verrou de la ligne de l'article jusqu'à la fin de la transaction : le solde lu ensuite est à jour. */
+    private void verrouiller(Long articleId) {
+        if (jdbc.query("select id from projet_articles where id = ? for update", (rs, i) -> rs.getLong(1), articleId).isEmpty()) {
+            throw RessourceIntrouvableException.of("Article de projet", articleId);
+        }
+    }
+
+    /** Les biens ne circulent que sur un projet budgété (ni avant son budget, ni après sa clôture). */
+    private static void exigerProjetActif(Projet p) {
+        if (!"BUDGETE".equals(p.statut())) {
+            throw new TransitionInvalideException("Le projet " + p.code() + " est « " + p.statut().toLowerCase()
+                + " » : seuls les projets budgétés, pas encore clôturés, reçoivent ou utilisent des biens.");
+        }
     }
 
     /** Valeur d'une quantité au coût moyen de l'article (valeur / solde). */

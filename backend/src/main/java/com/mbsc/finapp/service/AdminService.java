@@ -156,6 +156,16 @@ public class AdminService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Seuls les comptes ajoutés manuellement peuvent être renommés.");
         }
+        // Audit du 01/12/2026 : un compte est un compte projet parce que son libellé commence par « Projet » (fiche de
+        // stock des projets, budget du projet). Sur un compte déjà mouvementé, ajouter ou retirer ce préfixe ferait entrer
+        // ses achats dans le stock des projets, ou les en ferait disparaître : refusé.
+        boolean projetAvant = com.mbsc.finapp.service.projet.ComptesProjetService.estCompteProjet(c.getLibelle());
+        boolean projetApres = com.mbsc.finapp.service.projet.ComptesProjetService.estCompteProjet(req.libelle());
+        if (projetAvant != projetApres && ecritureRepository.existsByCompteId(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, projetAvant
+                ? "Ce compte projet a déjà des écritures : son libellé doit garder le préfixe « Projet »."
+                : "Ce compte a déjà des écritures : son libellé ne peut pas prendre le préfixe « Projet » (réservé aux comptes de projet).");
+        }
         c.setLibelle(req.libelle().trim());
         return CompteResponse.from(compteRepository.save(c));
     }
