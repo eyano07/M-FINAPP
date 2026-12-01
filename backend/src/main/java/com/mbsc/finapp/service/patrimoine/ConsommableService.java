@@ -72,25 +72,16 @@ public class ConsommableService {
         FOURNITURES_BUREAU("Fournitures de bureau", "6055"),
         PRODUITS_ENTRETIEN("Fournitures d'entretien", "6054"),
         CARBURANT("Carburant et autres énergies", "6053"),
-        // Eau et électricité (01/12/2026) : par défaut, le compte du fournisseur s'il existe sous 6051 / 6052 (REGIDESO,
-        // SNEL), au lieu d'un nouveau sous-compte par consommable.
-        EAU("Eau", "6051", "REGIDESO"),
-        ELECTRICITE("Électricité", "6052", "SNEL"),
+        EAU("Eau", "6051"),
+        ELECTRICITE("Électricité", "6052"),
         PETIT_MATERIEL("Petit matériel et outillage", "6056");
 
         public final String libelle;
         public final String compteAchat;
-        /** Mot du libellé du compte à prendre par défaut sous {@link #compteAchat} (null : nouveau sous-compte). */
-        public final String compteParDefaut;
 
         TypeConsommable(String libelle, String compteAchat) {
-            this(libelle, compteAchat, null);
-        }
-
-        TypeConsommable(String libelle, String compteAchat, String compteParDefaut) {
             this.libelle = libelle;
             this.compteAchat = compteAchat;
-            this.compteParDefaut = compteParDefaut;
         }
     }
 
@@ -157,7 +148,7 @@ public class ConsommableService {
         while (articleRepository.existsByCode(code)) {
             code = "CONS-%06d".formatted(jdbc.queryForObject("select nextval('seq_consommable')", Number.class).longValue());
         }
-        CompteOHADA achat = compteParDefaut(r.type()).orElseGet(() -> sousCompte(r.type().compteAchat, libelle));
+        CompteOHADA achat = sousCompte(r.type().compteAchat, libelle);
 
         Article a = new Article();
         a.setCode(code);
@@ -312,20 +303,6 @@ public class ConsommableService {
         Article a = articleRepository.findById(id).orElseThrow(() -> RessourceIntrouvableException.of("Consommable", id));
         if (a.getType() != TypeArticle.CONSOMMABLE) throw RessourceIntrouvableException.of("Consommable", id);
         return a;
-    }
-
-    /**
-     * Compte par défaut d'un type (eau : REGIDESO, électricité : SNEL) : un compte actif et imputable, sous le compte
-     * d'achat du type, dont le libellé contient ce mot (le plus petit numéro s'il y en a plusieurs) ; vide sinon.
-     */
-    java.util.Optional<CompteOHADA> compteParDefaut(TypeConsommable type) {
-        if (type.compteParDefaut == null) return java.util.Optional.empty();
-        String mot = type.compteParDefaut.toLowerCase(java.util.Locale.ROOT);
-        return compteRepository.findAllByOrderByNumeroAsc().stream()
-            .filter(c -> c.isActif() && c.isImputable())
-            .filter(c -> c.getNumero().startsWith(type.compteAchat) && c.getNumero().length() > type.compteAchat.length())
-            .filter(c -> c.getLibelle() != null && c.getLibelle().toLowerCase(java.util.Locale.ROOT).contains(mot))
-            .findFirst();
     }
 
     /** Sous-compte propre au consommable : parent + numéro d'ordre sur 2 chiffres (334 -> 33401, 33402...). */
