@@ -3,7 +3,6 @@ import { estApplicationMobile, routePermiseDansApplication } from '~/utils/appli
 import { useAuthStore, ROLES_RESTAURANT_BAR, ROLES_RESTAURANT_COMPLET, ROLES_RESTAURANT_CUISINE } from '~/stores/auth'
 import { usePermissionsStore, type ModuleMetier, type NiveauPermission } from '~/stores/permissions'
 import { useParametresStore } from '~/stores/parametres'
-import { useMessagerieStore } from '~/stores/messagerie'
 import { useOngletsRubrique, cheminDansRubrique, type IdRubrique } from '~/composables/useRubriques'
 
 const props = defineProps<{ modelValue: boolean }>()
@@ -13,9 +12,6 @@ const auth = useAuthStore()
 const permissions = usePermissionsStore()
 const parametresStore = useParametresStore()
 // Messagerie interne : badge des messages non lus (fil général et conversations privées).
-const messagerie = useMessagerieStore()
-onMounted(() => messagerie.demarrer())
-onUnmounted(() => messagerie.arreter())
 const appVersion = useRuntimeConfig().public.appVersion as string
 
 interface NavItem {
@@ -95,8 +91,7 @@ const items: NavItem[] = [
   // Arbitrage de tresorerie : le DA y fixe la reserve minimale a preserver
   // par priorite de note (voir ParametresPrioriteNote cote backend).
   { title: 'Seuils de priorité', icon: 'mdi-tune-vertical', to: '/notes-frais/parametres-priorite', roles: ['DA'] },
-  // Messagerie interne (29/11/2026) : fil général et messages privés, pour tous les rôles (site et application).
-  { title: 'Messagerie', icon: 'mdi-forum-outline', to: '/messagerie' },
+  // Messagerie interne : dans la barre du haut (01/12/2026, components/layout/AppBar.vue), plus dans ce menu.
   // Ni role ni module : accessible a tout compte authentifie, comme /profil
   // (auto-service, pas une fonctionnalite metier a activer/desactiver).
   { title: 'Papier à en-tête', icon: 'mdi-printer-outline', to: '/papier-entete' },
@@ -447,11 +442,6 @@ function lignes(g: NavGroup): LigneMenu[] {
             <v-icon :icon="item.icon" size="18" />
           </span>
           <span class="modern-drawer__item-label">{{ item.title }}</span>
-          <span
-            v-if="item.to === '/messagerie' && messagerie.nonLus > 0"
-            class="modern-drawer__badge"
-            :aria-label="`${messagerie.nonLus} message(s) non lu(s)`"
-          >{{ messagerie.nonLus > 99 ? '99+' : messagerie.nonLus }}</span>
         </nuxt-link>
       </template>
     </nav>
@@ -620,12 +610,6 @@ function lignes(g: NavGroup): LigneMenu[] {
 
 .modern-drawer__item-icon { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex-shrink: 0; }
 .modern-drawer__item-label { flex: 1; }
-/* Messages non lus de la messagerie. */
-.modern-drawer__badge {
-  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: inline-flex; align-items: center;
-  justify-content: center; font-size: 0.72rem; font-weight: 700; color: #0b1f17; background: var(--nav-bright);
-  font-variant-numeric: tabular-nums;
-}
 
 .modern-drawer__subgroup-toggle { width: 100%; border: none; background: none; font: inherit; font-size: 0.9rem; font-weight: 500; text-align: left; cursor: pointer; }
 .modern-drawer__subgroup-chevron { color: rgba(255,255,255,0.5); }
