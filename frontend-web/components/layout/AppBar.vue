@@ -5,6 +5,8 @@ import { useParametresStore } from '~/stores/parametres'
 import { useInstanceStore } from '~/stores/instance'
 import { useExerciceStore, type Exercice } from '~/stores/exercice'
 import { estApplicationMobile } from '~/utils/applicationMobile'
+import { useMessagerieStore } from '~/stores/messagerie'
+import { useOngletsRubrique, cheminDansRubrique } from '~/composables/useRubriques'
 
 defineProps<{ drawerOpen: boolean }>()
 
@@ -23,6 +25,15 @@ const emit = defineEmits<{ (e: 'toggle-drawer'): void }>()
 const auth = useAuthStore()
 const { logout } = useAuth()
 const notif = useNotificationsStore()
+// Messagerie interne (01/12/2026) : dans la barre du haut, à côté des notifications, plutôt que dans le menu latéral.
+const messagerie = useMessagerieStore()
+const libelleMessagerie = computed(() => messagerie.nonLus > 0
+  ? `Messagerie : ${messagerie.nonLus} message(s) non lu(s)` : 'Messagerie')
+const ongletsConfiguration = useOngletsRubrique('configuration')
+const lienConfiguration = computed(() => ongletsConfiguration.value[0]?.to ?? null)
+// Relevé des non-lus (badge), démarré avec la barre du haut, présente sur toutes les pages connectées.
+onMounted(() => messagerie.demarrer())
+onUnmounted(() => messagerie.arreter())
 const parametresStore = useParametresStore()
 
 // Exercice consulté (19/11/2026) : liste déroulante du site (pas dans l'application Android). Un exercice clôturé se
@@ -247,7 +258,19 @@ async function ouvrirNotification(n: NotificationItem) {
       <v-icon icon="mdi-help-circle-outline" size="20" />
     </v-btn>
 
-    <v-btn icon variant="text" size="small" aria-label="Parametres" class="modern-appbar__action modern-appbar__action--pc" to="/profil">
+    <!-- Roue dentée (01/12/2026) : la Configuration de l'administration (paramètres, banques, IA, facture DGI, modules),
+         pour qui y a accès ; le profil reste dans le menu de l'avatar. -->
+    <v-btn
+      v-if="lienConfiguration"
+      icon
+      variant="text"
+      size="small"
+      aria-label="Configuration"
+      title="Configuration"
+      class="modern-appbar__action modern-appbar__action--pc"
+      :class="{ 'modern-appbar__action--actif': cheminDansRubrique('configuration', $route.path) }"
+      :to="lienConfiguration"
+    >
       <v-icon icon="mdi-cog-outline" size="20" />
     </v-btn>
 
@@ -266,6 +289,26 @@ async function ouvrirNotification(n: NotificationItem) {
         </v-btn>
       </template>
     </v-tooltip>
+
+    <v-btn
+      icon
+      variant="text"
+      size="small"
+      :aria-label="libelleMessagerie"
+      :title="libelleMessagerie"
+      class="modern-appbar__action"
+      :class="{ 'modern-appbar__action--actif': $route.path === '/messagerie' }"
+      to="/messagerie"
+    >
+      <v-badge
+        :model-value="messagerie.nonLus > 0"
+        :content="messagerie.nonLus > 99 ? '99+' : messagerie.nonLus"
+        color="primary"
+        floating
+      >
+        <v-icon icon="mdi-forum-outline" size="20" />
+      </v-badge>
+    </v-btn>
 
     <v-menu v-model="panneauNotifications" location="bottom end" :close-on-content-click="false">
       <template #activator="{ props }">
@@ -410,6 +453,7 @@ async function ouvrirNotification(n: NotificationItem) {
   color: var(--ink);
 }
 
+.modern-appbar__action--actif { color: var(--color-primary) !important; background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
 .modern-appbar__action {
   color: var(--ink-soft) !important;
 }
