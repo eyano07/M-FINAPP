@@ -164,6 +164,7 @@ const headers = [
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="etats" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Comptabilité analytique</h1>

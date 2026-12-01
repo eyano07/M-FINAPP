@@ -88,6 +88,7 @@ const fmtUSD = (fc?: number) =>
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="catalogue" />
     <div class="page-head no-print">
       <div>
         <h1 class="page-title">Services</h1>

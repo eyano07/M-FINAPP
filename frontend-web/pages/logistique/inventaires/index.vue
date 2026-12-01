@@ -5,6 +5,7 @@ definePageMeta({ module: 'LOGISTIQUE', roles: ['LOGISTIQUE', 'DFIN', 'DA', 'DG',
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="entrepots" />
     <div class="page-head no-print">
       <div>
         <h1 class="page-title">Inventaire des entrepôts</h1>

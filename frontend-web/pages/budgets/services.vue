@@ -191,7 +191,7 @@ const usage = (s: ServiceBudgetaire) => {
 
 <template>
   <div>
-    <BudgetOngletsBudget />
+    <CommunOngletsRubrique rubrique="budgets" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Services budgétaires</h1>

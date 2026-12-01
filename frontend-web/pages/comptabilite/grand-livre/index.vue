@@ -107,6 +107,7 @@ function fmtDate(d: string) {
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="livres" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Grand livre par compte</h1>

@@ -104,7 +104,7 @@ const ecart = (s: Budget) => {
 
 <template>
   <div>
-    <BudgetOngletsBudget />
+    <CommunOngletsRubrique rubrique="budgets" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Simulations de budget</h1>

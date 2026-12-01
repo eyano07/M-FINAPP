@@ -75,6 +75,7 @@ async function enregistrer() {
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="entrepots" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Entrepôts</h1>

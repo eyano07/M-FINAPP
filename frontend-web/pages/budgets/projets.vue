@@ -95,7 +95,7 @@ const STATUTS: Record<string, string> = { BUDGETE: 'Budgété', RETOURNE: 'Retou
 
 <template>
   <div>
-    <BudgetOngletsBudget />
+    <CommunOngletsRubrique rubrique="budgets" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Projets à budgéter</h1>

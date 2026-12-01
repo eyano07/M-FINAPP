@@ -105,6 +105,7 @@ const fmtDate = (d: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : ''
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="etats" />
     <div class="page-head no-print">
       <div>
         <h1 class="page-title">Bilan</h1>

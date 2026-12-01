@@ -84,6 +84,7 @@ const benefice = computed(() => (etat.value?.resultatNet ?? 0) >= 0)
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="etats" />
     <div class="page-head no-print">
       <div>
         <h1 class="page-title">Compte de résultat</h1>
