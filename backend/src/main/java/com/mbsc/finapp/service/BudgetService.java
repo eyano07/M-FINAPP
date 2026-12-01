@@ -477,8 +477,10 @@ public class BudgetService {
         budgetRepository.flush();
         BudgetResponse reponse = BudgetResponse.from(budget);
         log.info("Budget {} mis à jour depuis sa simulation par {}", budget.getReference(), auteur.getEmail());
+        // Copie de la version mise à jour, qu'elle attende le DA ou la vérification du DFIN : le bloc « Modifications
+        // depuis la soumission » montre ainsi ce qui a changé, et qui l'a modifié.
+        soumissions.enregistrer(budget.getId(), nom(auteur), reponse.lignes());
         if (budget.getStatut() == StatutBudget.SOUMIS) {
-            soumissions.enregistrer(budget.getId(), nom(auteur), reponse.lignes());
             notifierDa(budget, reponse, auteur, "Budget mis à jour, à approuver", "Mis à jour par ");
         } else {
             notifications.notifierBudget(List.of(RoleType.DFIN), null, auteur, TypeNotification.BUDGET_SOUMIS, "Budget à vérifier mis à jour",

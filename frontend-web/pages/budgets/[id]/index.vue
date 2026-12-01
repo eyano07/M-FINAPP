@@ -97,6 +97,12 @@ const soumissionReference = computed(() => {
   if (budget.value.statut === 'BROUILLON') return soumissionsBudget.value[n - 1]
   return n >= 2 ? soumissionsBudget.value[n - 2] : null
 })
+/** Version envoyée qui porte ces modifications (soumise à nouveau, ou mise à jour depuis une simulation) : qui, quand. */
+const soumissionModifiee = computed(() => {
+  const n = soumissionsBudget.value.length
+  if (!budget.value || n < 2 || budget.value.statut === 'BROUILLON') return null
+  return soumissionsBudget.value[n - 1]
+})
 const modificationsSoumission = computed<Modification[]>(() =>
   soumissionReference.value ? comparer(soumissionReference.value.lignes, budget.value.lignes) : [])
 const ecartSoumission = computed(() => modificationsSoumission.value.reduce((t, m) => t + m.apres - m.avant, 0))
@@ -519,6 +525,10 @@ const classeEcart = (section: string, v: number) => {
             du {{ new Date(soumissionReference.soumisLe).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) }}
             <template v-if="soumissionReference.soumisPar"> par {{ soumissionReference.soumisPar }}</template>
           </span>
+          <v-chip v-if="soumissionModifiee" size="small" variant="tonal" color="deep-purple" prepend-icon="mdi-account-edit-outline">
+            Modifié par <strong class="ml-1">{{ soumissionModifiee.soumisPar || '—' }}</strong>
+            <span class="ml-1">le {{ new Date(soumissionModifiee.soumisLe).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) }}</span>
+          </v-chip>
           <v-spacer />
           <span v-if="modificationsSoumission.length" class="text-body-2">
             Écart total : <strong :class="ecartSoumission > 0 ? 'text-error' : ecartSoumission < 0 ? 'text-success' : ''">{{ ecartSoumission > 0 ? '+' : '' }}{{ fmtMontant(ecartSoumission) }} USD</strong>
