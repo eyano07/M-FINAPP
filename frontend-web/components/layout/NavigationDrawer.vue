@@ -88,15 +88,9 @@ const items: NavItem[] = [
   // Les anciens écrans « Grand Livre » et « Balance » (/grand-livre, /balance) ont été retirés le 15/11/2026 : ils
   // doublaient « GL par compte » et « Balance de vérification » de la rubrique Comptabilité.
   // Budgets : le caissier les consulte en lecture seule (26/11/2026) ; seuls le comptable, le DFIN et le DA y agissent.
+  // Une seule entrée (01/12/2026) : budget consolidé, simulations, projets à budgéter et services budgétaires sont des
+  // onglets en haut des pages du module (components/budget/OngletsBudget.vue).
   { title: 'Budgets', icon: 'mdi-chart-box-outline', to: '/budgets', module: 'BUDGET', roles: ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'CAISSIER'] },
-  // Tous les budgets en exécution (principal et projets) additionnés compte par compte.
-  { title: 'Budget consolidé', icon: 'mdi-sigma', to: '/budgets/consolide', module: 'BUDGET', roles: ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'CAISSIER'] },
-  // Projets (27/11/2026) : listes de besoins de la logistique, d'où le comptable tire le budget secondaire du projet.
-  // Simulations (30/11/2026) : brouillons de travail des budgets envoyés au DA, qui les mettent à jour une fois au point.
-  { title: 'Simulations de budget', icon: 'mdi-flask-outline', to: '/budgets/simulations', module: 'BUDGET', roles: ['COMPTABLE', 'DFIN'] },
-  { title: 'Projets à budgéter', icon: 'mdi-briefcase-plus-outline', to: '/budgets/projets', module: 'BUDGET', roles: ['COMPTABLE', 'DFIN'] },
-  // Services (départements) et leur responsable : enveloppes des budgets, suivi des dépenses par service.
-  { title: 'Services budgétaires', icon: 'mdi-account-group-outline', to: '/budgets/services', module: 'BUDGET', roles: ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'CAISSIER'] },
 ]
 
 const comptabiliteItems: NavItem[] = [
@@ -438,7 +432,10 @@ function lignes(g: NavGroup): LigneMenu[] {
         <nuxt-link
           v-if="visible(item)"
           :to="item.to"
-          :class="['modern-drawer__item', { 'modern-drawer__item--essentiel': item.essentiel }]"
+          :class="['modern-drawer__item', {
+            'modern-drawer__item--essentiel': item.essentiel,
+            'modern-drawer__item--active': item.to === '/budgets' && route.path.startsWith('/budgets/'),
+          }]"
           active-class="modern-drawer__item--active"
         >
           <span class="modern-drawer__item-icon">
