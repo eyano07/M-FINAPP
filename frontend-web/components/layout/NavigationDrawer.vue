@@ -72,6 +72,8 @@ const ongletsRubriques = {
   catalogue: useOngletsRubrique('catalogue'),
   entrepots: useOngletsRubrique('entrepots'),
   stock: useOngletsRubrique('stock'),
+  patrimoine: useOngletsRubrique('patrimoine'),
+  consommables: useOngletsRubrique('consommables'),
 } satisfies Record<IdRubrique, unknown>
 /** Entrée d'une rubrique à onglets : son lien suit les droits de l'agent (premier onglet qu'il peut ouvrir). */
 function entreeRubrique(title: string, icon: string, rubrique: IdRubrique, defaut: string, extra: Partial<NavItem> = {}): NavItem {
@@ -174,15 +176,10 @@ const logistiqueItems: NavItem[] = [
   { title: 'Camions de minerais', icon: 'mdi-dump-truck', to: '/logistique/minerais', module: 'MINE', roles: LOGISTIQUE_HORS_CAISSIER },
 ]
 const patrimoineItems: NavItem[] = [
-  { title: 'Immobilisations', icon: 'mdi-office-building-cog-outline', to: '/patrimoine/immobilisations', module: 'PATRIMOINE' },
-  // Inventaire (19/11/2026) : biens relevés, codes à coller (étiquettes QR), valorisation par la logistique.
-  { title: 'Biens et étiquettes', icon: 'mdi-qrcode-scan', to: '/patrimoine/inventaire', module: 'PATRIMOINE' },
-  { title: "Fiche d'un bien (QR)", icon: 'mdi-qrcode', to: '/patrimoine/bien', module: 'PATRIMOINE' },
-  { title: 'Emplacements', icon: 'mdi-map-marker-multiple-outline', to: '/patrimoine/emplacements', module: 'PATRIMOINE' },
-  { title: 'Amortissements', icon: 'mdi-chart-timeline-variant-shimmer', to: '/patrimoine/amortissements', module: 'PATRIMOINE' },
-  { title: 'Consommables', icon: 'mdi-package-variant', to: '/patrimoine/consommables', module: 'PATRIMOINE' },
-  // Sorties de consommables (19/11/2026) : remises aux services, passées en charge automatiquement.
-  { title: 'Sorties de consommables', icon: 'mdi-package-variant-remove', to: '/patrimoine/sorties-consommables', module: 'PATRIMOINE' },
+  // Rubriques à onglets (01/12/2026, composables/useRubriques.ts) : immobilisations, biens et étiquettes QR, fiche
+  // d'un bien, emplacements et amortissements ; consommables et sorties de consommables (remises aux services).
+  entreeRubrique('Immobilisations et biens', 'mdi-office-building-cog-outline', 'patrimoine', '/patrimoine/immobilisations'),
+  entreeRubrique('Consommables', 'mdi-package-variant', 'consommables', '/patrimoine/consommables'),
   { title: 'Inventaire du patrimoine', icon: 'mdi-clipboard-check-outline', to: '/patrimoine/inventaires', module: 'PATRIMOINE' },
 ]
 const transportItems: NavItem[] = [

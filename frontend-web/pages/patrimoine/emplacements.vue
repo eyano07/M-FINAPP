@@ -141,6 +141,7 @@ async function importer() {
 
 <template>
   <div>
+    <CommunOngletsRubrique rubrique="patrimoine" />
     <div class="page-head">
       <div>
         <h1 class="page-title">Emplacements</h1>

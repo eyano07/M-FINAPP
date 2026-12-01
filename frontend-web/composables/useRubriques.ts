@@ -24,7 +24,7 @@ export interface Rubrique {
   racines?: string[]
 }
 
-export type IdRubrique = 'tresorerie' | 'budgets' | 'livres' | 'etats' | 'finExercice' | 'catalogue' | 'entrepots' | 'stock'
+export type IdRubrique = 'tresorerie' | 'budgets' | 'livres' | 'etats' | 'finExercice' | 'catalogue' | 'entrepots' | 'stock' | 'patrimoine' | 'consommables'
 
 const BUDGET_TOUS = ['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'CAISSIER']
 const COMPTA = ['ADMIN', 'DFIN', 'DG', 'COMPTABLE']
@@ -101,6 +101,23 @@ export const RUBRIQUES: Record<IdRubrique, Rubrique> = {
       { titre: 'État du stock', court: 'État du stock', icone: 'mdi-clipboard-list-outline', to: '/logistique/stock', module: 'LOGISTIQUE', roles: LOGISTIQUE_AVEC_RESTAURANT },
       { titre: 'Mouvements', court: 'Mouvements', icone: 'mdi-swap-horizontal-bold', to: '/logistique/mouvements', module: 'LOGISTIQUE', roles: LECTEURS_STOCK },
       { titre: 'Grand livre stock', court: 'Grand livre', icone: 'mdi-book-open-page-variant-outline', to: '/logistique/stock/grand-livre', module: 'LOGISTIQUE', roles: LECTEURS_STOCK },
+    ],
+  },
+  // Patrimoine : immobilisations, biens et étiquettes QR, fiche d'un bien, emplacements, amortissements.
+  patrimoine: {
+    onglets: [
+      { titre: 'Immobilisations', court: 'Immobilisations', icone: 'mdi-office-building-cog-outline', to: '/patrimoine/immobilisations', module: 'PATRIMOINE' },
+      { titre: 'Biens et étiquettes', court: 'Biens', icone: 'mdi-qrcode-scan', to: '/patrimoine/inventaire', module: 'PATRIMOINE' },
+      { titre: "Fiche d'un bien (QR)", court: 'Fiche (QR)', icone: 'mdi-qrcode', to: '/patrimoine/bien', module: 'PATRIMOINE' },
+      { titre: 'Emplacements', court: 'Emplacements', icone: 'mdi-map-marker-multiple-outline', to: '/patrimoine/emplacements', module: 'PATRIMOINE' },
+      { titre: 'Amortissements', court: 'Amortissements', icone: 'mdi-chart-timeline-variant-shimmer', to: '/patrimoine/amortissements', module: 'PATRIMOINE' },
+    ],
+  },
+  // Patrimoine : consommables et leurs sorties vers les services.
+  consommables: {
+    onglets: [
+      { titre: 'Consommables', court: 'Consommables', icone: 'mdi-package-variant', to: '/patrimoine/consommables', module: 'PATRIMOINE' },
+      { titre: 'Sorties de consommables', court: 'Sorties', icone: 'mdi-package-variant-remove', to: '/patrimoine/sorties-consommables', module: 'PATRIMOINE' },
     ],
   },
 }
