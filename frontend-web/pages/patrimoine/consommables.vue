@@ -27,6 +27,9 @@ interface Consommable {
   quantite: number
   valeur: number
   sousSeuil: boolean
+  /** Achat en cours : quantité demandée par des notes pas encore payées (badge retiré au paiement par la caisse). */
+  quantiteEnAchat: number
+  notesEnAchat: string | null
 }
 
 // Fournitures NON STOCKABLES (605x) : l'achat passe en charge au règlement, sans compte de stock ni variation.
@@ -336,8 +339,16 @@ const noteCreee = ref<{ noteId: number, reference: string, montant: number, devi
       >
         <template #[`item.code`]="{ item }"><code>{{ item.code }}</code></template>
         <template #[`item.libelle`]="{ item }">
-          <div class="font-weight-medium">{{ item.libelle }}</div>
-          <div class="text-caption text-medium-emphasis">Compte {{ item.compteAchat || '—' }}</div>
+          <div class="d-flex align-center flex-wrap ga-2">
+            <span class="font-weight-medium">{{ item.libelle }}</span>
+            <v-chip v-if="Number(item.quantiteEnAchat) > 0" size="x-small" color="warning" variant="tonal" prepend-icon="mdi-cart-clock"
+              :title="`Achat en attente de paiement par la caisse : ${item.notesEnAchat || ''}`">
+              Achat en cours · {{ fmtQte(item.quantiteEnAchat) }} {{ item.uniteMesure || '' }}
+            </v-chip>
+          </div>
+          <div class="text-caption text-medium-emphasis">
+            Compte {{ item.compteAchat || '—' }}<template v-if="Number(item.quantiteEnAchat) > 0 && item.notesEnAchat"> · note {{ item.notesEnAchat }}</template>
+          </div>
         </template>
         <template #[`item.typeLibelle`]="{ item }">{{ item.typeLibelle || '—' }}</template>
         <template #[`item.prixAchat`]="{ item }">
