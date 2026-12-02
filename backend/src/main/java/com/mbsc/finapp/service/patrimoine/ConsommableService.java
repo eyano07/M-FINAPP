@@ -93,7 +93,9 @@ public class ConsommableService {
     public record Consommable(Long id, String code, String libelle, String type, String typeLibelle, String uniteMesure,
                               BigDecimal prixAchat, String devise, BigDecimal stockMin, boolean actif, String compteStock,
                               String compteAchat, String proformaNom, String proformaType, BigDecimal quantite,
-                              BigDecimal valeur, boolean sousSeuil) { }
+                              BigDecimal valeur, boolean sousSeuil,
+                              /** Achat en cours (02/12/2026) : quantité demandée par des notes pas encore payées, et ces notes. */
+                              BigDecimal quantiteEnAchat, String notesEnAchat) { }
 
     public record LigneAchat(@NotNull Long consommableId, @NotNull @Positive BigDecimal quantite,
                              @Size(max = 300) String observation) { }
@@ -129,7 +131,12 @@ public class ConsommableService {
             select a.id, a.code, a.libelle, a.type_consommable, a.unite_mesure, a.prix_achat, a.devise_prix, a.stock_min, a.actif,
                    cs.numero cs, ca.numero ca, a.proforma_nom, a.proforma_type,
                    coalesce((select sum(n.quantite) from stock_niveaux n where n.article_id = a.id), 0) qte,
-                   coalesce((select sum(n.valeur_totale) from stock_niveaux n where n.article_id = a.id), 0) val
+                   coalesce((select sum(n.valeur_totale) from stock_niveaux n where n.article_id = a.id), 0) val,
+                   -- Achat en cours : lignes de notes d'achat pas encore payées (ni annulées) ; le badge disparaît au paiement.
+                   coalesce((select sum(l.quantite_marchandise) from lignes_note_frais l join notes_frais nf on nf.id = l.note_id
+                             where l.article_id = a.id and l.achat_marchandise and nf.statut not in ('PAYEE', 'ANNULEE')), 0) qte_achat,
+                   (select string_agg(distinct nf.reference, ', ') from lignes_note_frais l join notes_frais nf on nf.id = l.note_id
+                     where l.article_id = a.id and l.achat_marchandise and nf.statut not in ('PAYEE', 'ANNULEE')) notes_achat
             from articles a
             left join comptes_ohada cs on cs.id = a.compte_stock_id
             left join comptes_ohada ca on ca.id = a.compte_achat_id
@@ -143,7 +150,8 @@ public class ConsommableService {
                 type == null ? null : TypeConsommable.valueOf(type).libelle, rs.getString("unite_mesure"),
                 rs.getBigDecimal("prix_achat"), rs.getString("devise_prix"), min, rs.getBoolean("actif"), rs.getString("cs"), rs.getString("ca"),
                 rs.getString("proforma_nom"), rs.getString("proforma_type"), qte,
-                rs.getBigDecimal("val").setScale(2, RoundingMode.HALF_UP), min != null && min.signum() > 0 && qte.compareTo(min) <= 0);
+                rs.getBigDecimal("val").setScale(2, RoundingMode.HALF_UP), min != null && min.signum() > 0 && qte.compareTo(min) <= 0,
+                rs.getBigDecimal("qte_achat"), rs.getString("notes_achat"));
         });
     }
 
