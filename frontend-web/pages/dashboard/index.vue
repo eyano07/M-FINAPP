@@ -389,11 +389,11 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
       </div>
       <div class="dash__actions">
         <v-btn v-if="peutOperer && permissions.peutVoir('VENTES')" color="primary" variant="flat" prepend-icon="mdi-cart-outline"
-          elevation="2" size="large" to="/ventes/nouvelle" class="dash__cta dash__cta--operation">
+          elevation="0" size="large" to="/ventes/nouvelle" class="dash__cta dash__cta--operation">
           Vente
         </v-btn>
         <v-btn v-if="peutOperer && permissions.peutVoir('CAISSE')" color="warning" variant="flat" prepend-icon="mdi-cash-register"
-          elevation="2" size="large" to="/caisse" class="dash__cta dash__cta--operation">
+          elevation="0" size="large" to="/caisse" class="dash__cta dash__cta--operation">
           Caisse
         </v-btn>
         <v-btn color="primary" prepend-icon="mdi-plus" elevation="0" size="large" to="/notes-frais" class="dash__cta">
