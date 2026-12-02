@@ -440,8 +440,8 @@ const noteCreee = ref<{ noteId: number, reference: string, montant: number, devi
           <v-text-field v-model.number="achat.frais" type="number" min="0" step="any" variant="outlined" density="comfortable"
             class="mb-2" prepend-inner-icon="mdi-truck-outline" suffix="FC"
             label="Frais d'achat (facultatif)" placeholder="Transport, manutention…"
-            :hint="deviseAchat === 'CDF' ? 'En francs. Ajoutés à la note et imputés, au prorata, sur les mêmes comptes que les consommables achetés.'
-              : `En francs, convertis au taux du jour dans la note en dollars (≈ ${prix(fraisDansLaNote, 'USD')}). Imputés au prorata sur les mêmes comptes que les consommables achetés.`"
+            :hint="deviseAchat === 'CDF' ? 'En francs. Une ligne « Frais d’achat » dans la note, répartie au paiement sur les consommables achetés.'
+              : `En francs, convertis au taux du jour dans la note en dollars (≈ ${prix(fraisDansLaNote, 'USD')}). Une ligne « Frais d’achat » dans la note, répartie au paiement sur les consommables achetés.`"
             persistent-hint />
           <v-text-field v-model="achat.objet" label="Objet de la note (facultatif)" placeholder="Achat de consommables : …" variant="outlined" density="comfortable" class="mb-2" />
           <v-textarea v-model="achat.justification" label="Justification si l'achat dépasse le budget (facultative)" rows="2" auto-grow variant="outlined" density="comfortable" />

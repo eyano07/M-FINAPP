@@ -236,8 +236,12 @@ const peutVerifier     = computed(() => !actionEnAttente.value && isDFIN.value &
 // reimputer : le compte de chaque ligne decoule de son article.
 // Notes de paie et notes fiscales (module DRH) : comptes imposés par le système, jamais réimputés.
 const categorieDrh = computed(() => libelleCategorieNote(note.value))
-const peutModifierComptes = computed(() => !surCopie.value && isDFIN.value && statut.value === 'SOUMISE' && !categorieDrh.value
-  && (note.value?.lignes || []).some(l => !l.achatMarchandise))
+// Le comptable aussi (02/12/2026), pour les notes de la logistique ; une ligne d'achat de consommable (non stockable) se
+// réimpute comme une dépense ordinaire (champ « reimputable » renvoyé par le serveur).
+const peutModifierComptes = computed(() => !surCopie.value && statut.value === 'SOUMISE' && !categorieDrh.value
+  && (isDFIN.value || (auth.hasRole('COMPTABLE') && !!(note.value as any)?.noteLogistique))
+  && (note.value?.lignes || []).some(l => ligneReimputable(l)))
+function ligneReimputable(l: any) { return l.reimputable ?? !l.achatMarchandise }
 // Meme fenetre que peutModifierComptes : le DFIN corrige une saisie
 // maladroite de l'employe pendant sa verification, sans renvoyer la note
 // pour un nouveau cycle de soumission — voir NoteFraisService.modifierObjet.
@@ -983,7 +987,7 @@ const peutGererPieces = computed(() => !surCopie.value &&
               <!-- Une ligne d'achat de marchandise garde le compte d'achat de son
                    article : le serveur refuse de la réimputer (le stock serait
                    compté deux fois), le sélecteur n'est donc pas proposé. -->
-              <div v-if="editionComptes && !l.achatMarchandise" class="nd-ligne__compte-edit nd-noprint">
+              <div v-if="editionComptes && ligneReimputable(l)" class="nd-ligne__compte-edit nd-noprint">
                 <ComptabiliteSelecteurCompte
                   v-model="comptesEdites[l.id]"
                   label="Compte d'imputation"

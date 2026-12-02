@@ -29,7 +29,9 @@ public record LigneNoteFraisResponse(
     String compteTva,
     String compteTvaLibelle,
     boolean echangeConsigne,
-    boolean fraisApproche
+    boolean fraisApproche,
+    /** Le compte de la ligne peut-il être corrigé (voir ReimputationNote) ? */
+    boolean reimputable
 ) {
     public static LigneNoteFraisResponse from(LigneNoteFrais l) {
         var compte = l.getCompteImputation();
@@ -56,7 +58,8 @@ public record LigneNoteFraisResponse(
             compteTva == null ? null : compteTva.getNumero(),
             compteTva == null ? null : compteTva.getLibelle(),
             l.isEchangeConsigne(),
-            l.isFraisApproche()
+            l.isFraisApproche(),
+            com.mbsc.finapp.service.ReimputationNote.reimputable(l, l.getNoteFrais())
         );
     }
 }
