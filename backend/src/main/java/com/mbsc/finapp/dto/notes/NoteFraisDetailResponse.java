@@ -56,7 +56,9 @@ public record NoteFraisDetailResponse(
     String budgetSecondaireReference,
     String budgetSecondaireIntitule,
     /** Dépense déclarée hors budget par le demandeur (V163). */
-    boolean horsBudget
+    boolean horsBudget,
+    /** Note de la logistique (créée par LOGISTIQUE ou GEST_PATRIMOINE) : le comptable peut en corriger les comptes. */
+    boolean noteLogistique
 ) {
     public static NoteFraisDetailResponse from(NoteFrais n) {
         var createur = n.getCreateur();
@@ -109,7 +111,8 @@ public record NoteFraisDetailResponse(
             n.getBudgetSecondaire() == null ? null : n.getBudgetSecondaire().getId(),
             n.getBudgetSecondaire() == null ? null : n.getBudgetSecondaire().getReference(),
             n.getBudgetSecondaire() == null ? null : n.getBudgetSecondaire().getIntitule(),
-            n.isHorsBudget()
+            n.isHorsBudget(),
+            com.mbsc.finapp.service.ReimputationNote.noteLogistique(n)
         );
     }
 }

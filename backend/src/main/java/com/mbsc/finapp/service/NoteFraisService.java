@@ -617,6 +617,12 @@ public class NoteFraisService {
         notificationService.notifierRole(RoleType.DFIN, TypeNotification.NOTE_SOUMISE,
             "Note à vérifier", note.getReference() + " — " + note.getObjet() + mentionService(note) + mentionHorsBudget(controle),
             "/notes-frais/" + note.getId(), note);
+        // Note de la logistique (02/12/2026) : le comptable en est prévenu, il peut en corriger les comptes.
+        if (ReimputationNote.noteLogistique(note)) {
+            notificationService.notifierRole(RoleType.COMPTABLE, TypeNotification.NOTE_SOUMISE,
+                "Nouvelle note de la logistique", note.getReference() + " — " + note.getObjet() + mentionService(note)
+                    + " : vérifiez-en les comptes d'imputation.", "/notes-frais/" + note.getId(), note);
+        }
         return reponse;
     }
 
@@ -724,12 +730,19 @@ public class NoteFraisService {
      * au DA, sans renvoyer la note a l'employe pour un nouveau cycle de
      * soumission. N'altere ni le montant des lignes ni l'etat du workflow.
      */
-    @PreAuthorize("hasRole('DFIN')")
+    @PreAuthorize("hasAnyRole('DFIN', 'COMPTABLE')")
     @Transactional
     public NoteFraisDetailResponse modifierComptesLignes(Long id, ModifierComptesRequest req) {
         NoteFrais note = charger(id);
         exigerEtat(note, StatutNote.SOUMISE, "modifier les comptes d'imputation");
         exigerNoteStandard(note, "modifier les comptes d'imputation");
+        // Comptable (02/12/2026) : les comptes des notes de la logistique seulement ; le DFIN, ceux de toute note soumise.
+        boolean dfin = autoritesCourantes().contains("ROLE_DFIN");
+        if (!dfin && !ReimputationNote.noteLogistique(note)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                "Le comptable ne corrige que les comptes des notes de la logistique ; les autres notes, le "
+                + libelle(RoleType.DFIN) + " les corrige à la vérification.");
+        }
 
         User auteur = currentUser.requireUser();
         StringBuilder trace = new StringBuilder("Comptes d'imputation modifies : ");
@@ -740,10 +753,11 @@ public class NoteFraisService {
                 .findFirst()
                 .orElseThrow(() -> RessourceIntrouvableException.of("LigneNoteFrais", ligneReq.ligneId()));
             CompteOHADA nouveauCompte = resoudreCompte(ligneReq.compteImputation());
-            if (!ligne.isAchatMarchandise() && !ligne.isFraisApproche()) {
+            boolean reimputable = ReimputationNote.reimputable(ligne, note);
+            if (reimputable) {
                 exigerContrepartieDecaissement(note.getSens(), nouveauCompte);
             }
-            if (ligne.isAchatMarchandise() || ligne.isFraisApproche()) {
+            if (!reimputable) {
                 // Le compte d'une ligne d'achat de marchandise découle de
                 // l'article (son compte d'achat 601x/602x) : au paiement, la
                 // marchandise entre aussi en stock par une seconde écriture.
@@ -965,6 +979,23 @@ public class NoteFraisService {
             throw new IllegalArgumentException(
                 "Des frais de transport et manutention se répartissent sur des achats de marchandise : "
                 + "la note n'en contient aucun.");
+        }
+        // Consommables (fournitures non stockables, 605x : 02/12/2026) : pas de compte « frais sur achats » pour eux ;
+        // leurs frais suivent le compte de fournitures du plus gros achat de la note (6055 pour des fournitures de
+        // bureau...), passés en charge comme eux.
+        boolean tousConsommables = achats.stream().allMatch(a -> a.getArticle() != null
+            && a.getArticle().getType() == TypeArticle.CONSOMMABLE && StockService.suiviHorsComptabilite(a.getArticle()));
+        if (tousConsommables) {
+            CompteOHADA compte = achats.stream()
+                .filter(a -> a.getCompteImputation() != null)
+                .max(java.util.Comparator.comparing(LigneNoteFrais::montantHtTotal))
+                .map(LigneNoteFrais::getCompteImputation)
+                .map(c -> c.getParent() != null && c.getParent().isImputable() ? c.getParent() : c)
+                .orElse(null);
+            if (compte != null) {
+                frais.get(0).setCompteImputation(compte);
+                return;
+            }
         }
         boolean contientProvision = achats.stream()
             .anyMatch(a -> a.getArticle() != null && a.getArticle().getType() == TypeArticle.PROVISION);
