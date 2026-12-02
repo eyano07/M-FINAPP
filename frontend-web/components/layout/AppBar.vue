@@ -187,6 +187,8 @@ function tempsEcoule(iso: string): string {
 // Le panneau reste ouvert pour « Tout marquer comme lu » (close-on-content-click désactivé) ; il se referme quand une
 // notification ouvre sa page, sinon il masquerait la page qu'on vient d'ouvrir.
 const panneauNotifications = ref(false)
+// 02/12/2026 : une notification ouverte (ou marquée lue) quitte la liste ; le panneau ne montre que les non lues.
+const notificationsAffichees = computed(() => notif.notifications.filter(n => !n.lue))
 async function ouvrirNotification(n: NotificationItem) {
   await notif.marquerLue(n.id)
   if (n.lien) {
@@ -344,14 +346,14 @@ async function ouvrirNotification(n: NotificationItem) {
           </button>
         </div>
 
-        <div v-if="notif.notifications.length === 0" class="notif-panel__empty">
+        <div v-if="notificationsAffichees.length === 0" class="notif-panel__empty">
           <v-icon icon="mdi-bell-sleep-outline" size="26" color="color-mix(in srgb, var(--color-primary) 40%, var(--ink-faint))" />
-          <p>Aucune notification pour l'instant.</p>
+          <p>Aucune nouvelle notification.</p>
         </div>
 
         <div v-else class="notif-panel__list">
           <button
-            v-for="n in notif.notifications"
+            v-for="n in notificationsAffichees"
             :key="n.id"
             class="notif-item"
             :class="{ 'notif-item--non-lue': !n.lue }"
