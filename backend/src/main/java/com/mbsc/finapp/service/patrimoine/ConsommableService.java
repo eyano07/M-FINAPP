@@ -98,8 +98,16 @@ public class ConsommableService {
     public record LigneAchat(@NotNull Long consommableId, @NotNull @Positive BigDecimal quantite,
                              @Size(max = 300) String observation) { }
 
+    /**
+     * {@code fraisAchat} (02/12/2026, facultatif) : transport, manutention… de l'achat, dans la devise de la note (celle des
+     * prix si elle est commune, sinon USD).
+     */
     public record AchatRequest(@NotEmpty @Valid List<LigneAchat> lignes, @Size(max = 200) String objet,
-                               @Size(max = 1000) String justificationBudget) { }
+                               @Size(max = 1000) String justificationBudget, @PositiveOrZero BigDecimal fraisAchat) {
+        public AchatRequest(List<LigneAchat> lignes, String objet, String justificationBudget) {
+            this(lignes, objet, justificationBudget, null);
+        }
+    }
 
     public record AchatResponse(Long noteId, String reference, String statut, BigDecimal montant) { }
 
@@ -239,6 +247,8 @@ public class ConsommableService {
         BigDecimal taux = conversion.tauxCourant();
         List<LigneNoteFraisRequest> lignes = new ArrayList<>();
         List<String> noms = new ArrayList<>();
+        // Montant de chaque compte d'achat (605x) dans la devise de la note, pour répartir les frais d'achat.
+        Map<CompteOHADA, BigDecimal> parCompte = new LinkedHashMap<>();
         for (LigneAchat l : parConsommable.values()) {
             Article a = consommable(l.consommableId());
             if (!a.isActif()) throw new IllegalArgumentException("Le consommable « " + a.getLibelle() + " » est désactivé.");
@@ -257,7 +267,9 @@ public class ConsommableService {
             lignes.add(new LigneNoteFraisRequest(montant, null, description.length() > 500 ? description.substring(0, 500) : description,
                 true, l.quantite(), a.getId(), null, entrepotId, false, null, false, false));
             noms.add(a.getLibelle());
+            if (a.getCompteAchat() != null) parCompte.merge(a.getCompteAchat(), montant.multiply(l.quantite()), BigDecimal::add);
         }
+        lignes.addAll(lignesFraisAchat(r.fraisAchat(), parCompte));
         String objet = StringUtils.hasText(r.objet()) ? r.objet().trim()
             : "Achat de consommables : " + String.join(", ", noms);
         if (objet.length() > 200) objet = objet.substring(0, 197) + "...";
@@ -270,6 +282,31 @@ public class ConsommableService {
         AuditService.detailler("Achat de consommables : note " + note.reference() + " (" + note.montant().toPlainString()
             + " " + note.devise() + ") soumise au DFIN.");
         return new AchatResponse(note.id(), note.reference(), note.statut().name(), note.montant());
+    }
+
+    /**
+     * Frais d'achat (transport, manutention…) d'un achat de consommables : des fournitures non stockables, passées en
+     * charge au paiement ; leurs frais en font partie (coût d'achat = prix + frais accessoires) et se répartissent donc,
+     * au prorata des montants, sur les mêmes comptes d'achat (605x) que les consommables achetés. Une ligne par compte ;
+     * la dernière absorbe l'arrondi pour que la somme égale exactement les frais.
+     */
+    static List<LigneNoteFraisRequest> lignesFraisAchat(BigDecimal frais, Map<CompteOHADA, BigDecimal> parCompte) {
+        if (frais == null || frais.signum() <= 0 || parCompte.isEmpty()) return List.of();
+        BigDecimal total = parCompte.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal reste = frais.setScale(2, RoundingMode.HALF_UP);
+        List<LigneNoteFraisRequest> lignes = new ArrayList<>();
+        List<Map.Entry<CompteOHADA, BigDecimal>> comptes = new ArrayList<>(parCompte.entrySet());
+        for (int i = 0; i < comptes.size(); i++) {
+            Map.Entry<CompteOHADA, BigDecimal> e = comptes.get(i);
+            BigDecimal part = i == comptes.size() - 1 || total.signum() == 0 ? reste
+                : frais.multiply(e.getValue()).divide(total, 2, RoundingMode.HALF_UP).min(reste);
+            reste = reste.subtract(part);
+            if (part.signum() <= 0) continue;
+            String compte = e.getKey().getNumero();
+            lignes.add(new LigneNoteFraisRequest(part, compte, "Frais d'achat (transport, manutention…)"
+                + (comptes.size() > 1 ? " — " + e.getKey().getLibelle() : ""), false, null, null, null, null, false, null, false, false));
+        }
+        return lignes;
     }
 
     /**

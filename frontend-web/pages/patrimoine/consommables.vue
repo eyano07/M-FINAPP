@@ -162,11 +162,13 @@ async function voirProforma(c: Consommable) {
 interface LigneAchat { consommableId: number | null, quantite: number | null, observation: string }
 const achat = reactive({
   ouvert: false, lignes: [] as LigneAchat[], objet: '', justification: '', enCours: false, erreur: '',
+  /** Frais d'achat facultatifs (transport, manutention…), dans la devise de la note. */
+  frais: null as number | null,
 })
 const achetables = computed(() => consommables.value.filter(c => c.actif && Number(c.prixAchat) > 0))
 const parId = computed(() => new Map(consommables.value.map(c => [c.id, c])))
 function ouvrirAchat(pre?: Consommable) {
-  Object.assign(achat, { ouvert: true, objet: '', justification: '', enCours: false, erreur: '',
+  Object.assign(achat, { ouvert: true, objet: '', justification: '', enCours: false, erreur: '', frais: null,
     lignes: [{ consommableId: pre?.id ?? null, quantite: null, observation: '' }] })
 }
 function ajouterLigne() { achat.lignes.push({ consommableId: null, quantite: null, observation: '' }) }
@@ -182,14 +184,16 @@ const deviseAchat = computed(() => {
   return d.size === 1 ? [...d][0] as 'USD' | 'CDF' : 'USD'
 })
 const deviseMixte = computed(() => new Set(achat.lignes.map(l => consoDe(l)?.devise).filter(Boolean)).size > 1)
+const fraisAchat = computed(() => (Number(achat.frais) > 0 ? Number(achat.frais) : 0))
 const totalAchat = computed(() => achat.lignes.reduce((s, l) => {
   const m = montantLigne(l)
   return s + (deviseAchat.value === 'USD' && consoDe(l)?.devise === 'CDF' ? (taux.value > 0 ? m / taux.value : 0) : m)
-}, 0))
+}, 0) + fraisAchat.value)
 const dejaChoisis = (i: number) => new Set(achat.lignes.filter((_, j) => j !== i).map(l => l.consommableId))
 const achatValide = computed(() => achat.lignes.length > 0
   && achat.lignes.every(l => l.consommableId && Number(l.quantite) > 0)
-  && new Set(achat.lignes.map(l => l.consommableId)).size === achat.lignes.length)
+  && new Set(achat.lignes.map(l => l.consommableId)).size === achat.lignes.length
+  && !(Number(achat.frais) < 0))
 async function validerAchat() {
   if (!achatValide.value) return
   achat.enCours = true
@@ -201,6 +205,7 @@ async function validerAchat() {
         lignes: achat.lignes.map(l => ({ consommableId: l.consommableId, quantite: l.quantite, observation: l.observation.trim() || null })),
         objet: achat.objet.trim() || null,
         justificationBudget: achat.justification.trim() || null,
+        fraisAchat: fraisAchat.value > 0 ? fraisAchat.value : null,
       },
     })
     achat.ouvert = false
@@ -419,6 +424,11 @@ const noteCreee = ref<{ noteId: number, reference: string, montant: number, devi
             <v-text-field v-model="l.observation" label="Observation (facultative)" variant="outlined" density="compact" hide-details class="ligne-achat__obs" />
           </div>
           <v-btn variant="tonal" color="primary" rounded="lg" prepend-icon="mdi-plus" class="mb-4" @click="ajouterLigne">Ajouter un consommable</v-btn>
+          <v-text-field v-model.number="achat.frais" type="number" min="0" step="any" variant="outlined" density="comfortable"
+            class="mb-2" prepend-inner-icon="mdi-truck-outline" :suffix="deviseAchat === 'CDF' ? 'FC' : '$'"
+            label="Frais d'achat (facultatif)" placeholder="Transport, manutention…"
+            hint="Ajoutés à la note et imputés, au prorata, sur les mêmes comptes que les consommables achetés."
+            persistent-hint />
           <v-text-field v-model="achat.objet" label="Objet de la note (facultatif)" placeholder="Achat de consommables : …" variant="outlined" density="comfortable" class="mb-2" />
           <v-textarea v-model="achat.justification" label="Justification si l'achat dépasse le budget (facultative)" rows="2" auto-grow variant="outlined" density="comfortable" />
           <div class="d-flex justify-space-between align-center mt-2">
