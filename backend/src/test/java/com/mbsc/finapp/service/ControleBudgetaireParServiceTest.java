@@ -182,4 +182,18 @@ class ControleBudgetaireParServiceTest {
         assertThat(r.budgetId()).isNull();
         assertThat(r.lignes().get(0).message()).isEqualTo("Aucun budget en exécution pour novembre 2026 : la dépense est hors budget.");
     }
+
+    /** 02/12/2026 : une ligne sur le compte parent (6042, Logistique) couvre la note sur un sous-compte (604213). */
+    @Test
+    void une_note_sur_un_sous_compte_est_rattachee_au_service_de_la_ligne_parente() {
+        NoteFrais n = note(DECEMBRE, null, "604213", "40");
+        assertThat(controle.serviceDeduit(n, java.time.LocalDate.of(2026, 12, 15))).contains(LOGISTIQUE);
+        n.setService(LOGISTIQUE);
+        ControleBudgetaireResponse r = controle.controlerNote(n);
+        assertThat(r.statut()).isEqualTo(StatutControleBudget.CONFORME);
+        LigneControle l = r.lignes().get(0);
+        assertThat(l.ligneBudgetCompte()).isEqualTo("6042");
+        assertThat(l.enveloppe()).isEqualTo("service Logistique");
+        assertThat(l.message()).contains("6042 (service Logistique)");
+    }
 }

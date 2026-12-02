@@ -176,10 +176,10 @@ public class ControleBudgetaireService {
         if (note.getSens() == SensTransaction.ENCAISSEMENT || note.isHorsBudget() || !modules.estActif(ModuleMetier.BUDGET)) {
             return Optional.empty();
         }
-        java.util.Set<Long> comptes = note.getLignes().stream()
+        java.util.Set<String> comptes = note.getLignes().stream()
             .map(LigneNoteFrais::getCompteImputation)
             .filter(java.util.Objects::nonNull)
-            .map(CompteOHADA::getId)
+            .map(CompteOHADA::getNumero)
             .collect(Collectors.toSet());
         if (comptes.isEmpty()) {
             return Optional.empty();
@@ -190,9 +190,13 @@ public class ControleBudgetaireService {
         if (budget.isEmpty()) {
             return Optional.empty();
         }
+        // 02/12/2026 : une ligne sur un compte parent (6042) couvre aussi ses sous-comptes (604213), comme dans le contrôle
+        // et le suivi du budget ; avant, seul le compte exact rattachait la note au service.
         Map<Long, ServiceBudgetaire> candidats = new java.util.LinkedHashMap<>();
         for (LigneBudget l : budget.get().getLignes()) {
-            if (l.getService() != null && l.getService().isActif() && comptes.contains(l.getCompte().getId())) {
+            String ligne = l.getCompte().getNumero();
+            if (l.getService() != null && l.getService().isActif()
+                && comptes.stream().anyMatch(n -> n != null && ligne != null && n.startsWith(ligne))) {
                 candidats.putIfAbsent(l.getService().getId(), l.getService());
             }
         }
