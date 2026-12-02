@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNotificationsStore } from '~/stores/notifications'
 definePageMeta({ module: 'PATRIMOINE' })
 
 /**
@@ -52,9 +53,12 @@ const erreur = ref('')
 const succes = ref('')
 const consommables = ref<Consommable[]>([])
 
-async function charger() {
-  loading.value = true
-  erreur.value = ''
+/** @param silencieux rafraîchissement en arrière-plan (badges d'achat) : sans barre de chargement ni effacer l'erreur. */
+async function charger(silencieux = false) {
+  if (!silencieux) {
+    loading.value = true
+    erreur.value = ''
+  }
   try {
     const [liste, t] = await Promise.all([
       api<Consommable[]>('/patrimoine/consommables'),
@@ -63,11 +67,21 @@ async function charger() {
     consommables.value = liste
     taux.value = Number(t.taux) || 0
   } catch (e: any) {
-    erreur.value = messageErreurApi(e, 'Impossible de charger les consommables.')
+    if (!silencieux) erreur.value = messageErreurApi(e, 'Impossible de charger les consommables.')
   } finally {
     loading.value = false
   }
 }
+// Badge « Achat en cours » à jour sans recharger la page (02/12/2026) : après un achat (voir validerAchat), à chaque
+// notification d'une note de frais reçue en direct (paiement par la caisse...) et au retour sur l'onglet.
+const notificationsStore = useNotificationsStore()
+watch(() => notificationsStore.notifications[0]?.id, (id, avant) => {
+  const n = notificationsStore.notifications[0]
+  if (id && id !== avant && (n?.lien ?? '').startsWith('/notes-frais')) void charger(true)
+})
+function auPremierPlan() { if (document.visibilityState === 'visible') void charger(true) }
+onMounted(() => document.addEventListener('visibilitychange', auPremierPlan))
+onUnmounted(() => document.removeEventListener('visibilitychange', auPremierPlan))
 onMounted(() => {
   charger()
   parametresStore.charger()
@@ -215,6 +229,7 @@ async function validerAchat() {
     })
     achat.ouvert = false
     noteCreee.value = { ...r, devise: deviseAchat.value }
+    void charger(true)   // badge « Achat en cours » affiché tout de suite
   } catch (e: any) {
     achat.erreur = messageErreurApi(e, "L'achat n'a pas été enregistré.")
   } finally {
