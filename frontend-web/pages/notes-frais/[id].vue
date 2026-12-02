@@ -1017,7 +1017,7 @@ const peutGererPieces = computed(() => !surCopie.value &&
                   HT {{ fmtMontant(l.montantHtTotal ?? l.montant) }} · TTC {{ fmtMontant(l.montantTtc) }} {{ note.devise || 'CDF' }}
                 </template>
                 <template v-else-if="l.achatMarchandise && l.montantHtTotal">
-                  HT {{ fmtMontant(l.montantHtTotal) }} {{ note.devise || 'CDF' }}
+                  {{ fmtMontant(l.montantHtTotal) }} {{ note.devise || 'CDF' }}
                 </template>
                 <template v-else>{{ fmtMontant(l.montant) }} {{ note.devise || 'CDF' }}</template>
               </span>

@@ -445,7 +445,7 @@ function fmt(v: number) {
         </div>
         <div v-if="ligne.achatMarchandise && ligne.montant && ligne.quantiteMarchandise" class="lignes-note__compte-auto">
           <v-icon icon="mdi-calculator-variant-outline" size="14" class="mr-1" />
-          {{ fmt(ligne.montant) }} {{ deviseLabel }} × {{ ligne.quantiteMarchandise }} = HT {{ fmt(montantHtTotal(ligne)) }} {{ deviseLabel }}
+          {{ fmt(ligne.montant) }} {{ deviseLabel }} × {{ ligne.quantiteMarchandise }} = {{ fmt(montantHtTotal(ligne)) }} {{ deviseLabel }}
         </div>
         <div v-if="!assujettiTva" class="lignes-note__compte-auto">
           <v-icon icon="mdi-information-outline" size="14" class="mr-1" />

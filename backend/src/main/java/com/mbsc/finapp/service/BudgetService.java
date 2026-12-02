@@ -96,6 +96,9 @@ public class BudgetService {
     private final NotificationService notifications;
     /** Copie des lignes à chaque soumission (V165). */
     private final BudgetSoumissions soumissions;
+    /** Mise en exécution (02/12/2026) : les notes de frais en cours sont recontrôlées sur le nouveau budget. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.context.ApplicationEventPublisher evenements;
 
     // ---------------------------------------------------------------------
     // Lecture
@@ -580,6 +583,7 @@ public class BudgetService {
         exigerEtat(budget, StatutBudget.APPROUVE, "mettre en exécution");
         Long revise = budget.getRevisionDe() == null ? null : budget.getRevisionDe().getId();
         String remplace = null;
+        Long remplaceId = null;
         for (Budget enCours : budgetRepository.findByExerciceAndStatut(budget.getExercice(), StatutBudget.EN_EXECUTION)) {
             if (enCours.getId().equals(budget.getId()) || !enCours.chevauche(budget)) {
                 continue;
@@ -598,11 +602,16 @@ public class BudgetService {
             enCours.setDateCloture(Instant.now());
             budgetRepository.saveAndFlush(enCours);   // libere la contrainte « un seul en execution par mois » avant la bascule
             remplace = enCours.getReference();
+            remplaceId = enCours.getId();
             log.info("Budget {} remplace par sa revision {}", enCours.getReference(), budget.getReference());
         }
         budget.setStatut(StatutBudget.EN_EXECUTION);
         budget.setDateExecution(Instant.now());
         log.info("Budget {} passe en execution ({})", budget.getReference(), budget.libellePeriode());
+        if (evenements != null) {
+            budgetRepository.saveAndFlush(budget);
+            evenements.publishEvent(new BudgetMisEnExecution(budget.getId(), remplaceId));
+        }
         notifications.notifierBudget(List.of(RoleType.DA, RoleType.DG), null, currentUser.requireUser(),
             TypeNotification.BUDGET_EN_EXECUTION, "Budget en exécution",
             designation(budget) + " est en exécution : il contrôle désormais "
