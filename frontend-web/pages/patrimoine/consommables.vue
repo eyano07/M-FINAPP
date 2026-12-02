@@ -162,7 +162,7 @@ async function voirProforma(c: Consommable) {
 interface LigneAchat { consommableId: number | null, quantite: number | null, observation: string }
 const achat = reactive({
   ouvert: false, lignes: [] as LigneAchat[], objet: '', justification: '', enCours: false, erreur: '',
-  /** Frais d'achat facultatifs (transport, manutention…), dans la devise de la note. */
+  /** Frais d'achat facultatifs (transport, manutention…), toujours en francs. */
   frais: null as number | null,
 })
 const achetables = computed(() => consommables.value.filter(c => c.actif && Number(c.prixAchat) > 0))
@@ -185,10 +185,12 @@ const deviseAchat = computed(() => {
 })
 const deviseMixte = computed(() => new Set(achat.lignes.map(l => consoDe(l)?.devise).filter(Boolean)).size > 1)
 const fraisAchat = computed(() => (Number(achat.frais) > 0 ? Number(achat.frais) : 0))
+/** Frais dans la devise de la note : convertis au taux du jour si la note est en dollars. */
+const fraisDansLaNote = computed(() => (deviseAchat.value === 'CDF' ? fraisAchat.value : (taux.value > 0 ? fraisAchat.value / taux.value : 0)))
 const totalAchat = computed(() => achat.lignes.reduce((s, l) => {
   const m = montantLigne(l)
   return s + (deviseAchat.value === 'USD' && consoDe(l)?.devise === 'CDF' ? (taux.value > 0 ? m / taux.value : 0) : m)
-}, 0) + fraisAchat.value)
+}, 0) + fraisDansLaNote.value)
 const dejaChoisis = (i: number) => new Set(achat.lignes.filter((_, j) => j !== i).map(l => l.consommableId))
 const achatValide = computed(() => achat.lignes.length > 0
   && achat.lignes.every(l => l.consommableId && Number(l.quantite) > 0)
@@ -425,9 +427,10 @@ const noteCreee = ref<{ noteId: number, reference: string, montant: number, devi
           </div>
           <v-btn variant="tonal" color="primary" rounded="lg" prepend-icon="mdi-plus" class="mb-4" @click="ajouterLigne">Ajouter un consommable</v-btn>
           <v-text-field v-model.number="achat.frais" type="number" min="0" step="any" variant="outlined" density="comfortable"
-            class="mb-2" prepend-inner-icon="mdi-truck-outline" :suffix="deviseAchat === 'CDF' ? 'FC' : '$'"
+            class="mb-2" prepend-inner-icon="mdi-truck-outline" suffix="FC"
             label="Frais d'achat (facultatif)" placeholder="Transport, manutention…"
-            hint="Ajoutés à la note et imputés, au prorata, sur les mêmes comptes que les consommables achetés."
+            :hint="deviseAchat === 'CDF' ? 'En francs. Ajoutés à la note et imputés, au prorata, sur les mêmes comptes que les consommables achetés.'
+              : `En francs, convertis au taux du jour dans la note en dollars (≈ ${prix(fraisDansLaNote, 'USD')}). Imputés au prorata sur les mêmes comptes que les consommables achetés.`"
             persistent-hint />
           <v-text-field v-model="achat.objet" label="Objet de la note (facultatif)" placeholder="Achat de consommables : …" variant="outlined" density="comfortable" class="mb-2" />
           <v-textarea v-model="achat.justification" label="Justification si l'achat dépasse le budget (facultative)" rows="2" auto-grow variant="outlined" density="comfortable" />
