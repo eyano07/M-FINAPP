@@ -617,13 +617,20 @@ public class NoteFraisService {
         notificationService.notifierRole(RoleType.DFIN, TypeNotification.NOTE_SOUMISE,
             "Note à vérifier", note.getReference() + " — " + note.getObjet() + mentionService(note) + mentionHorsBudget(controle),
             "/notes-frais/" + note.getId(), note);
-        // Note de la logistique (02/12/2026) : le comptable en est prévenu, il peut en corriger les comptes.
+        notifierComptableNoteLogistique(note);
+        return reponse;
+    }
+
+    /**
+     * Note de la logistique (02/12/2026) : le comptable est prévenu à chaque soumission (achat de consommables, note
+     * saisie à l'écran...), il peut en corriger les comptes d'imputation.
+     */
+    private void notifierComptableNoteLogistique(NoteFrais note) {
         if (ReimputationNote.noteLogistique(note)) {
             notificationService.notifierRole(RoleType.COMPTABLE, TypeNotification.NOTE_SOUMISE,
                 "Nouvelle note de la logistique", note.getReference() + " — " + note.getObjet() + mentionService(note)
                     + " : vérifiez-en les comptes d'imputation.", "/notes-frais/" + note.getId(), note);
         }
-        return reponse;
     }
 
     /** Compte Fournisseurs, meme convention que {@code MineraiService.COMPTE_FOURNISSEURS}. */
@@ -1138,6 +1145,7 @@ public class NoteFraisService {
         notificationService.notifierRole(RoleType.DFIN, TypeNotification.NOTE_SOUMISE,
             "Note à vérifier", note.getReference() + " — " + note.getObjet() + mentionService(note) + mentionHorsBudget(controle),
             "/notes-frais/" + note.getId(), note);
+        notifierComptableNoteLogistique(note);
         return reponse;
     }
 
