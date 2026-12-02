@@ -392,7 +392,7 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
           elevation="2" size="large" to="/ventes/nouvelle" class="dash__cta dash__cta--operation">
           Vente
         </v-btn>
-        <v-btn v-if="peutOperer && permissions.peutVoir('CAISSE')" color="primary" variant="flat" prepend-icon="mdi-cash-register"
+        <v-btn v-if="peutOperer && permissions.peutVoir('CAISSE')" color="warning" variant="flat" prepend-icon="mdi-cash-register"
           elevation="2" size="large" to="/caisse" class="dash__cta dash__cta--operation">
           Caisse
         </v-btn>
@@ -593,7 +593,7 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
 .dash__title { font-size: clamp(1.7rem, 3.4vw, 2.5rem); font-weight: 700; color: var(--ink); letter-spacing: -0.03em; line-height: 1.1; margin: 0; }
 .dash__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .dash__cta { flex-shrink: 0; }
-/* Raccourcis du caissier (02/12/2026) : Vente et Caisse pleins, à la couleur du thème choisi, bien visibles, y compris sur tablette. */
+/* Raccourcis du caissier (02/12/2026) : Vente plein à la couleur du thème, Caisse plein en orange (couleur « warning » du thème), bien visibles, y compris sur tablette. */
 .dash__cta--operation { min-width: 132px; font-weight: 700; letter-spacing: 0.02em; }
 @media (max-width: 600px) { .dash__actions { width: 100%; } .dash__cta--operation { flex: 1 1 0; } }
 
