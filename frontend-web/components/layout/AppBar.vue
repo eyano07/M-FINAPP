@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDisplay } from 'vuetify'
 import { useAuthStore } from '~/stores/auth'
 import { useNotificationsStore, type NotificationItem } from '~/stores/notifications'
 import { useParametresStore } from '~/stores/parametres'
@@ -49,6 +50,13 @@ const routeTaux = useRoute()
 const tauxDuJour = ref<{ taux: number, dateEffet: string | null } | null>(null)
 const afficherTaux = computed(() => !applicationMobile && auth.isAuthenticated
   && !(auth.hasRole('RESP_DRH') && !auth.hasAnyRole(['ADMIN', 'DFIN', 'DA', 'DG', 'COMPTABLE', 'CAISSIER'])))
+// Téléphone (02/12/2026) : le taux du jour passe sur une ligne à lui, sous la barre, bien visible au lieu d'une pastille
+// tronquée entre le titre et les boutons. --mbsc-appbar-h suit la hauteur réelle de la barre (pages pleine hauteur).
+const ecran = useDisplay()
+const tauxEnLigne = computed(() => !!(afficherTaux.value && tauxDuJour.value && ecran.smAndDown.value))
+watch(tauxEnLigne, (v) => {
+  if (import.meta.client) document.documentElement.style.setProperty('--mbsc-appbar-h', v ? '92px' : '60px')
+}, { immediate: true })
 async function chargerTaux() {
   if (!afficherTaux.value) return
   try {
@@ -189,7 +197,7 @@ async function ouvrirNotification(n: NotificationItem) {
 </script>
 
 <template>
-  <v-app-bar class="modern-appbar" height="60" elevation="0">
+  <v-app-bar class="modern-appbar" height="60" elevation="0" :extension-height="tauxEnLigne ? 32 : undefined">
     <v-app-bar-nav-icon
       aria-label="Menu"
       class="modern-appbar__nav-icon"
@@ -212,7 +220,7 @@ async function ouvrirNotification(n: NotificationItem) {
 
     <v-spacer class="modern-appbar__espace" />
 
-    <v-chip v-if="afficherTaux && tauxDuJour" variant="tonal" color="primary" size="small" class="modern-appbar__taux mr-2"
+    <v-chip v-if="afficherTaux && tauxDuJour && !tauxEnLigne" variant="tonal" color="primary" size="small" class="modern-appbar__taux mr-2"
       prepend-icon="mdi-swap-horizontal" :title="tauxDuJour.dateEffet ? `Taux en vigueur depuis le ${new Date(tauxDuJour.dateEffet).toLocaleDateString('fr-FR')}` : 'Taux du jour'">
       <span class="modern-appbar__taux-libelle">Taux du jour&nbsp;:&nbsp;</span>1 USD = {{ fmtTauxJour(tauxDuJour.taux) }} FC
     </v-chip>
@@ -401,11 +409,24 @@ async function ouvrirNotification(n: NotificationItem) {
         </button>
       </div>
     </v-menu>
+    <template v-if="tauxEnLigne && tauxDuJour" #extension>
+      <div class="modern-appbar__taux-ligne" :title="tauxDuJour.dateEffet ? `Taux en vigueur depuis le ${new Date(tauxDuJour.dateEffet).toLocaleDateString('fr-FR')}` : 'Taux du jour'">
+        <v-icon icon="mdi-swap-horizontal" size="16" />
+        <span>Taux du jour&nbsp;:</span>
+        <strong>1 USD = {{ fmtTauxJour(tauxDuJour.taux) }} FC</strong>
+      </div>
+    </template>
   </v-app-bar>
 </template>
 
 <style scoped>
 .modern-appbar__taux { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.modern-appbar__taux-ligne {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent); border-top: 1px solid var(--hairline);
+}
+.modern-appbar__taux-ligne strong { font-weight: 700; }
 @media (max-width: 700px) { .modern-appbar__taux-libelle { display: none; } }
 
 /* ── App Bar ─────────────────────────────────────────────── */
