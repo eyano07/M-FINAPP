@@ -388,15 +388,15 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
         <h1 class="dash__title">{{ greeting }}, {{ auth.user?.prenom || auth.user?.email }}</h1>
       </div>
       <div class="dash__actions">
-        <v-btn v-if="peutOperer && permissions.peutVoir('VENTES')" color="primary" variant="tonal" prepend-icon="mdi-cart-outline"
-          elevation="0" to="/ventes/nouvelle" class="dash__cta">
+        <v-btn v-if="peutOperer && permissions.peutVoir('VENTES')" color="orange-darken-3" variant="flat" prepend-icon="mdi-cart-outline"
+          elevation="2" size="large" to="/ventes/nouvelle" class="dash__cta dash__cta--operation">
           Vente
         </v-btn>
-        <v-btn v-if="peutOperer && permissions.peutVoir('CAISSE')" color="primary" variant="tonal" prepend-icon="mdi-cash-register"
-          elevation="0" to="/caisse" class="dash__cta">
+        <v-btn v-if="peutOperer && permissions.peutVoir('CAISSE')" color="indigo-darken-1" variant="flat" prepend-icon="mdi-cash-register"
+          elevation="2" size="large" to="/caisse" class="dash__cta dash__cta--operation">
           Caisse
         </v-btn>
-        <v-btn color="primary" prepend-icon="mdi-plus" elevation="0" to="/notes-frais" class="dash__cta">
+        <v-btn color="primary" prepend-icon="mdi-plus" elevation="0" size="large" to="/notes-frais" class="dash__cta">
           Nouvelle note
         </v-btn>
       </div>
@@ -593,6 +593,9 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
 .dash__title { font-size: clamp(1.7rem, 3.4vw, 2.5rem); font-weight: 700; color: var(--ink); letter-spacing: -0.03em; line-height: 1.1; margin: 0; }
 .dash__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .dash__cta { flex-shrink: 0; }
+/* Raccourcis du caissier (02/12/2026) : Vente et Caisse pleins et contrastés, bien visibles, y compris sur tablette. */
+.dash__cta--operation { min-width: 132px; font-weight: 700; letter-spacing: 0.02em; }
+@media (max-width: 600px) { .dash__actions { width: 100%; } .dash__cta--operation { flex: 1 1 0; } }
 
 /* ── Situation : position de trésorerie + indicateurs ────── */
 .board { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; margin-bottom: 48px; }
