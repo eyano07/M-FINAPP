@@ -1,5 +1,6 @@
 package com.mbsc.finapp.service;
 
+import com.mbsc.finapp.domain.Budget;
 import com.mbsc.finapp.domain.BulletinPaie;
 import com.mbsc.finapp.domain.enums.CategorieNote;
 import com.mbsc.finapp.domain.enums.OrganismePaie;
@@ -617,13 +618,20 @@ public class NoteFraisService {
         notificationService.notifierRole(RoleType.DFIN, TypeNotification.NOTE_SOUMISE,
             "Note à vérifier", note.getReference() + " — " + note.getObjet() + mentionService(note) + mentionHorsBudget(controle),
             "/notes-frais/" + note.getId(), note);
-        // Note de la logistique (02/12/2026) : le comptable en est prévenu, il peut en corriger les comptes.
+        notifierComptableNoteLogistique(note);
+        return reponse;
+    }
+
+    /**
+     * Note de la logistique (02/12/2026) : le comptable est prévenu à chaque soumission (achat de consommables, note
+     * saisie à l'écran...), il peut en corriger les comptes d'imputation.
+     */
+    private void notifierComptableNoteLogistique(NoteFrais note) {
         if (ReimputationNote.noteLogistique(note)) {
             notificationService.notifierRole(RoleType.COMPTABLE, TypeNotification.NOTE_SOUMISE,
                 "Nouvelle note de la logistique", note.getReference() + " — " + note.getObjet() + mentionService(note)
                     + " : vérifiez-en les comptes d'imputation.", "/notes-frais/" + note.getId(), note);
         }
-        return reponse;
     }
 
     /** Compte Fournisseurs, meme convention que {@code MineraiService.COMPTE_FOURNISSEURS}. */
@@ -1138,6 +1146,7 @@ public class NoteFraisService {
         notificationService.notifierRole(RoleType.DFIN, TypeNotification.NOTE_SOUMISE,
             "Note à vérifier", note.getReference() + " — " + note.getObjet() + mentionService(note) + mentionHorsBudget(controle),
             "/notes-frais/" + note.getId(), note);
+        notifierComptableNoteLogistique(note);
         return reponse;
     }
 
@@ -1449,6 +1458,47 @@ public class NoteFraisService {
         note.setStatutBudget(controle.statut());
         note.setBudget(controle.budgetId() == null ? null : budgetRepository.getReferenceById(controle.budgetId()));
         return controle;
+    }
+
+    /** Notes encore en cours : leur contrôle budgétaire suit le budget en exécution. */
+    private static final java.util.EnumSet<StatutNote> STATUTS_EN_COURS = java.util.EnumSet.of(StatutNote.BROUILLON,
+        StatutNote.SOUMISE, StatutNote.VERIFIEE_DFIN, StatutNote.VALIDEE_DA, StatutNote.REJETEE_DA, StatutNote.TRANSMISE_CAISSE);
+
+    /**
+     * Révision budgétaire (02/12/2026) : quand un budget passe en exécution, les notes de dépense encore en cours
+     * (pas payées ni annulées) de sa période sont recontrôlées : budget de rattachement, statut (conforme, hors budget...)
+     * et service déduit des comptes si la note n'en a pas. Une note payée garde le contrôle de son paiement.
+     */
+    @org.springframework.context.event.EventListener
+    @Transactional
+    public void recontrolerApresMiseEnExecution(BudgetMisEnExecution evenement) {
+        Budget budget = budgetRepository.findById(evenement.budgetId()).orElse(null);
+        if (budget == null) {
+            return;
+        }
+        int recontrolees = 0;
+        for (StatutNote statut : STATUTS_EN_COURS) {
+            for (NoteFrais note : noteRepository.findByStatut(statut)) {
+                if (note.getSens() != SensTransaction.DECAISSEMENT || note.getDateCreation() == null) {
+                    continue;
+                }
+                LocalDate date = LocalDate.ofInstant(note.getDateCreation(), java.time.ZoneId.systemDefault());
+                boolean liee = note.getBudget() != null && (note.getBudget().getId().equals(evenement.budgetId())
+                    || note.getBudget().getId().equals(evenement.remplaceId()));
+                boolean surLaPeriode = date.getYear() == budget.getExercice() && budget.couvreMois(date.getMonthValue());
+                boolean secondaireConcerne = note.getBudgetSecondaire() == null
+                    ? !budget.estSecondaire()
+                    : budget.estSecondaire() && note.getBudgetSecondaire().racineId().equals(budget.racineId());
+                if (!liee && !(surLaPeriode && secondaireConcerne)) {
+                    continue;
+                }
+                rattacherServiceDeduit(note);
+                appliquerControleBudgetaire(note);
+                noteRepository.save(note);
+                recontrolees++;
+            }
+        }
+        log.info("Budget {} en exécution : {} note(s) de frais en cours recontrôlée(s)", budget.getReference(), recontrolees);
     }
 
     /** Trace dans l'historique une soumission hors budget, avec la justification du demandeur si elle existe. */
