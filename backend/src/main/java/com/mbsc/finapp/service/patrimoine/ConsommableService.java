@@ -71,17 +71,32 @@ public class ConsommableService {
     public enum TypeConsommable {
         FOURNITURES_BUREAU("Fournitures de bureau", "6055"),
         PRODUITS_ENTRETIEN("Fournitures d'entretien", "6054"),
+        // Types à compte direct (02/12/2026) : le consommable prend le compte détaillé s'il existe (60541...), sinon le
+        // compte du type (6054...), sans sous-compte propre.
+        PRODUITS_NETTOYAGE("Produits de nettoyage", "6054", "60541"),
+        MATIERES_COMBUSTIBLES("Matières combustibles", "6042", "604213"),
         CARBURANT("Carburant et autres énergies", "6053"),
-        EAU("Eau", "6051"),
-        ELECTRICITE("Électricité", "6052"),
+        EAU("Eau", "6051", "60511"),
+        ELECTRICITE("Électricité", "6052", "60521"),
         PETIT_MATERIEL("Petit matériel et outillage", "6056");
 
         public final String libelle;
         public final String compteAchat;
+        /** Compte détaillé à prendre s'il existe (null : sous-compte propre au consommable sous {@link #compteAchat}). */
+        public final String compteDetaille;
 
         TypeConsommable(String libelle, String compteAchat) {
+            this(libelle, compteAchat, null);
+        }
+
+        TypeConsommable(String libelle, String compteAchat, String compteDetaille) {
             this.libelle = libelle;
             this.compteAchat = compteAchat;
+            this.compteDetaille = compteDetaille;
+        }
+
+        public boolean compteDirect() {
+            return compteDetaille != null;
         }
     }
 
@@ -164,7 +179,7 @@ public class ConsommableService {
         while (articleRepository.existsByCode(code)) {
             code = "CONS-%06d".formatted(jdbc.queryForObject("select nextval('seq_consommable')", Number.class).longValue());
         }
-        CompteOHADA achat = sousCompte(r.type().compteAchat, libelle);
+        CompteOHADA achat = r.type().compteDirect() ? compteDirect(r.type()) : sousCompte(r.type().compteAchat, libelle);
 
         Article a = new Article();
         a.setCode(code);
@@ -336,6 +351,16 @@ public class ConsommableService {
         Article a = articleRepository.findById(id).orElseThrow(() -> RessourceIntrouvableException.of("Consommable", id));
         if (a.getType() != TypeArticle.CONSOMMABLE) throw RessourceIntrouvableException.of("Consommable", id);
         return a;
+    }
+
+    /** Compte d'un type à compte direct : le compte détaillé (60541...) s'il existe, sinon le compte du type (6054...). */
+    CompteOHADA compteDirect(TypeConsommable type) {
+        return java.util.stream.Stream.of(type.compteDetaille, type.compteAchat)
+            .map(n -> compteRepository.findByNumero(n).orElse(null))
+            .filter(c -> c != null && c.isActif() && c.isImputable())
+            .findFirst()
+            .orElseThrow(() -> new IllegalStateException("Ni le compte " + type.compteDetaille + " ni le compte " + type.compteAchat
+                + " ne sont utilisables (absents, désactivés ou non imputables) pour le type « " + type.libelle + " »."));
     }
 
     /** Sous-compte propre au consommable : parent + numéro d'ordre sur 2 chiffres (334 -> 33401, 33402...). */

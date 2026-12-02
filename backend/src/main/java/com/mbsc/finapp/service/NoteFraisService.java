@@ -951,6 +951,9 @@ public class NoteFraisService {
     private static final String COMPTE_FRAIS_ACHATS_MARCHANDISES = "6015";
     /** Frais sur achats de matières premières (provisions de cuisine). */
     private static final String COMPTE_FRAIS_ACHATS_MATIERES = "6025";
+    /** Frais d'achat des consommables (02/12/2026) : 6184 s'il existe, sinon 618. */
+    private static final String COMPTE_FRAIS_CONSOMMABLES = "6184";
+    private static final String COMPTE_FRAIS_CONSOMMABLES_DEFAUT = "618";
 
     /**
      * Impute la ligne de frais d'approche (transport, manutention) d'une note
@@ -980,12 +983,19 @@ public class NoteFraisService {
                 "Des frais de transport et manutention se répartissent sur des achats de marchandise : "
                 + "la note n'en contient aucun.");
         }
-        // Consommables (fournitures non stockables, 605x : 02/12/2026) : pas de compte « frais sur achats » pour eux ;
-        // leurs frais suivent le compte de fournitures du plus gros achat de la note (6055 pour des fournitures de
-        // bureau...), passés en charge comme eux.
+        // Consommables (fournitures non stockables : 02/12/2026) : frais d'achat au compte 6184 s'il existe, sinon 618
+        // (autres frais de transport) ; à défaut des deux, le compte de fournitures du plus gros achat de la note.
         boolean tousConsommables = achats.stream().allMatch(a -> a.getArticle() != null
             && a.getArticle().getType() == TypeArticle.CONSOMMABLE && StockService.suiviHorsComptabilite(a.getArticle()));
         if (tousConsommables) {
+            java.util.Optional<CompteOHADA> transport = java.util.stream.Stream.of(COMPTE_FRAIS_CONSOMMABLES, COMPTE_FRAIS_CONSOMMABLES_DEFAUT)
+                .map(n -> compteRepository.findByNumero(n).orElse(null))
+                .filter(c -> c != null && c.isActif() && c.isImputable())
+                .findFirst();
+            if (transport.isPresent()) {
+                frais.get(0).setCompteImputation(transport.get());
+                return;
+            }
             CompteOHADA compte = achats.stream()
                 .filter(a -> a.getCompteImputation() != null)
                 .max(java.util.Comparator.comparing(LigneNoteFrais::montantHtTotal))
