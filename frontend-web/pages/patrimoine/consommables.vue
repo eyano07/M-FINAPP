@@ -80,8 +80,19 @@ watch(() => notificationsStore.notifications[0]?.id, (id, avant) => {
   if (id && id !== avant && (n?.lien ?? '').startsWith('/notes-frais')) void charger(true)
 })
 function auPremierPlan() { if (document.visibilityState === 'visible') void charger(true) }
-onMounted(() => document.addEventListener('visibilitychange', auPremierPlan))
-onUnmounted(() => document.removeEventListener('visibilitychange', auPremierPlan))
+// Paiement par la caisse : aucune notification n'arrive au logisticien ; un relevé toutes les 30 s (onglet visible) retire
+// le badge quand la note est payée.
+let releve: ReturnType<typeof setInterval> | null = null
+onMounted(() => {
+  document.addEventListener('visibilitychange', auPremierPlan)
+  releve = setInterval(() => {
+    if (document.visibilityState === 'visible' && consommables.value.some(c => Number(c.quantiteEnAchat) > 0)) void charger(true)
+  }, 30_000)
+})
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', auPremierPlan)
+  if (releve) clearInterval(releve)
+})
 onMounted(() => {
   charger()
   parametresStore.charger()
