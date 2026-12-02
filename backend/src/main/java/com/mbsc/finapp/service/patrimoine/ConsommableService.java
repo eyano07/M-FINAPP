@@ -99,8 +99,8 @@ public class ConsommableService {
                              @Size(max = 300) String observation) { }
 
     /**
-     * {@code fraisAchat} (02/12/2026, facultatif) : transport, manutention… de l'achat, dans la devise de la note (celle des
-     * prix si elle est commune, sinon USD).
+     * {@code fraisAchat} (02/12/2026, facultatif) : transport, manutention… de l'achat, toujours en francs (FC) ; converti au
+     * taux du jour quand la note est en dollars.
      */
     public record AchatRequest(@NotEmpty @Valid List<LigneAchat> lignes, @Size(max = 200) String objet,
                                @Size(max = 1000) String justificationBudget, @PositiveOrZero BigDecimal fraisAchat) {
@@ -269,7 +269,11 @@ public class ConsommableService {
             noms.add(a.getLibelle());
             if (a.getCompteAchat() != null) parCompte.merge(a.getCompteAchat(), montant.multiply(l.quantite()), BigDecimal::add);
         }
-        lignes.addAll(lignesFraisAchat(r.fraisAchat(), parCompte));
+        BigDecimal frais = r.fraisAchat();
+        if (frais != null && frais.signum() > 0 && deviseNote != Devise.CDF) {
+            frais = conversion.enDeviseBase(frais, Devise.CDF, taux).montantBase().setScale(2, RoundingMode.HALF_UP);
+        }
+        lignes.addAll(lignesFraisAchat(frais, parCompte));
         String objet = StringUtils.hasText(r.objet()) ? r.objet().trim()
             : "Achat de consommables : " + String.join(", ", noms);
         if (objet.length() > 200) objet = objet.substring(0, 197) + "...";
