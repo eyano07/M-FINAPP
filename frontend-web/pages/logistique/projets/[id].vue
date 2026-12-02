@@ -47,6 +47,9 @@ useHead({ title: computed(() => (detail.value ? `Projet ${detail.value.projet.co
 // Besoins modifiables en brouillon, retournés, et encore après l'envoi au comptable tant qu'il n'a pas créé le budget.
 const modifiable = computed(() => ['BROUILLON', 'RETOURNE', 'ENVOYE'].includes(detail.value?.projet.statut || ''))
 const dejaEnvoye = computed(() => detail.value?.projet.statut === 'ENVOYE')
+// Le comptable (ou le DFIN) modifie aussi les besoins d'un projet envoyé, avant de créer son budget (02/12/2026).
+const edition = computed(() => (peutEcrire.value && modifiable.value) || (peutBudgeter.value && dejaEnvoye.value))
+const parLeComptable = computed(() => !peutEcrire.value && peutBudgeter.value)
 const supprimable = computed(() => ['BROUILLON', 'RETOURNE'].includes(detail.value?.projet.statut || ''))
 
 async function charger() {
@@ -59,7 +62,7 @@ async function charger() {
     tauxDuJour.value = Number(t.taux) || 0
     besoins.value = d.articles.map(a => ({ designation: a.designation, unite: a.unite || '', quantite: Number(a.quantitePrevue),
       enFc: a.devisePrix === 'CDF', prix: Number(a.devisePrix === 'CDF' && a.prixSaisi != null ? a.prixSaisi : a.prixEstimeUsd), nature: a.nature }))
-    if (!besoins.value.length && modifiable.value) { onglet.value = 'besoins'; ajouterBesoin() }
+    if (!besoins.value.length && edition.value) { onglet.value = 'besoins'; ajouterBesoin() }
   } catch (e) {
     erreur.value = messageErreurApi(e, 'Projet introuvable.')
   }
@@ -83,14 +86,16 @@ async function enregistrerBesoins(puisEnvoyer = false) {
   occupe.value = true
   erreur.value = ''
   try {
-    await api(`/logistique/projets/${id.value}/besoins`, { method: 'PUT', body: { besoins: besoins.value.map(b => ({
+    const chemin = parLeComptable.value ? `/budgets/projets/${id.value}/besoins` : `/logistique/projets/${id.value}/besoins`
+    await api(chemin, { method: 'PUT', body: { besoins: besoins.value.map(b => ({
       designation: b.designation.trim(), unite: b.unite.trim() || null, quantite: Number(b.quantite), prixEstimeUsd: Number(b.prix),
       devise: b.enFc ? 'CDF' : 'USD', nature: b.nature })) } })
     if (puisEnvoyer) {
       await api(`/logistique/projets/${id.value}/envoyer`, { method: 'POST' })
       succes.value = 'Projet envoyé au comptable, qui va créer son budget.'
     } else {
-      succes.value = dejaEnvoye.value ? 'Besoins modifiés : le comptable est prévenu.' : 'Besoins enregistrés.'
+      succes.value = parLeComptable.value ? 'Besoins modifiés : la logistique est prévenue.'
+        : dejaEnvoye.value ? 'Besoins modifiés : le comptable est prévenu.' : 'Besoins enregistrés.'
     }
     await charger()
   } catch (e) {
@@ -256,8 +261,8 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
     <v-card v-show="onglet === 'besoins'" class="classroom-card mb-4 bloc">
       <div class="pa-4 pb-2 bloc-titre">Liste des besoins</div>
       <v-table density="compact">
-        <thead><tr><th>Désignation</th><th>Nature</th><th>Unité</th><th class="text-end">Quantité</th><th class="text-end">Prix estimé</th><th class="text-center">FC</th><th class="text-end">Total (USD)</th><th v-if="modifiable && peutEcrire" /></tr></thead>
-        <tbody v-if="modifiable && peutEcrire">
+        <thead><tr><th>Désignation</th><th>Nature</th><th>Unité</th><th class="text-end">Quantité</th><th class="text-end">Prix estimé</th><th class="text-center">FC</th><th class="text-end">Total (USD)</th><th v-if="edition" /></tr></thead>
+        <tbody v-if="edition">
           <tr v-for="(b, i) in besoins" :key="i">
             <td><v-text-field v-model="b.designation" density="compact" variant="outlined" hide-details placeholder="ex. Ciment 50 kg" /></td>
             <td style="width: 170px"><v-select v-model="b.nature" :items="[{ title: 'Achat divers', value: 'ACHAT' }, { title: 'Acquisition', value: 'ACQUISITION' }]" density="compact" variant="outlined" hide-details /></td>
@@ -282,12 +287,15 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
           </tr>
         </tbody>
         <tfoot><tr class="font-weight-bold"><td colspan="6">Total estimé (USD)<span v-if="tauxDuJour > 0" class="text-caption text-medium-emphasis font-weight-regular"> · taux du jour {{ fmt(tauxDuJour) }} FC pour 1 USD</span>
-          <span v-if="fcSansTaux" class="text-caption text-error font-weight-regular"> · aucun taux du jour : impossible de convertir les prix en FC</span></td><td class="text-end">{{ fmt(modifiable ? totalBesoins : detail.projet.prevuUsd) }}</td><td v-if="modifiable && peutEcrire" /></tr></tfoot>
+          <span v-if="fcSansTaux" class="text-caption text-error font-weight-regular"> · aucun taux du jour : impossible de convertir les prix en FC</span></td><td class="text-end">{{ fmt(edition ? totalBesoins : detail.projet.prevuUsd) }}</td><td v-if="edition" /></tr></tfoot>
       </v-table>
-      <div v-if="modifiable && peutEcrire" class="pa-4 d-flex flex-wrap ga-2 no-print">
+      <div v-if="edition" class="pa-4 d-flex flex-wrap ga-2 no-print">
         <v-btn variant="tonal" prepend-icon="mdi-plus" @click="ajouterBesoin">Ajouter un besoin</v-btn>
         <v-spacer />
-        <span v-if="dejaEnvoye" class="text-caption text-medium-emphasis align-self-center">
+        <span v-if="parLeComptable" class="text-caption text-medium-emphasis align-self-center">
+          Modifiable jusqu'à la création du budget : la logistique est prévenue de chaque changement.
+        </span>
+        <span v-else-if="dejaEnvoye" class="text-caption text-medium-emphasis align-self-center">
           Déjà chez le comptable : modifiable jusqu'à la création du budget, le comptable est prévenu de chaque changement.
         </span>
         <v-btn :variant="dejaEnvoye ? 'flat' : 'outlined'" :color="dejaEnvoye ? 'primary' : undefined" :loading="occupe" :disabled="!besoinsValides || (dejaEnvoye && !besoins.length)"

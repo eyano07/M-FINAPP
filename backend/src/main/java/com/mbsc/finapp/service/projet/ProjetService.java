@@ -251,6 +251,27 @@ public class ProjetService {
     public Detail enregistrerBesoins(Long id, BesoinsRequest r) {
         Projet p = projet(id);
         exigerBesoinsModifiables(p);
+        remplacerBesoins(p, r);
+        if ("ENVOYE".equals(p.statut())) {
+            // Déjà chez le comptable, pas encore budgété : il est prévenu que la liste a changé.
+            Projet maj = projet(id);
+            String message = maj.code() + " — " + maj.nom() + " : liste de besoins modifiée par la logistique ("
+                + maj.nombreBesoins() + " besoin(s), " + maj.prevuUsd().setScale(2, RoundingMode.HALF_UP).toPlainString()
+                + " USD estimés).";
+            for (RoleType role : List.of(RoleType.COMPTABLE, RoleType.DFIN)) {
+                notifications.notifierRole(role, TypeNotification.PROJET_A_BUDGETER, "Besoins du projet modifiés", message,
+                    "/budgets/projets", null);
+            }
+        }
+        return consulter(id);
+    }
+
+    /**
+     * Remplace les besoins d'un projet (02/12/2026 : aussi par le comptable, avant de créer le budget). La garde de rôle et
+     * de statut est portée par l'appelant.
+     */
+    void remplacerBesoins(Projet p, BesoinsRequest r) {
+        Long id = p.id();
         if ("ENVOYE".equals(p.statut()) && r.besoins().isEmpty()) {
             throw new IllegalArgumentException("Le projet est chez le comptable : gardez au moins un besoin.");
         }
@@ -277,18 +298,6 @@ public class ProjetService {
                 b.nature(), "ACHAT".equals(b.nature()) ? ComptesProjetService.PARENT_ACHAT : ComptesProjetService.PARENT_ACQUISITION,
                 ordre++, enFrancs ? "CDF" : "USD", prixSaisi);
         }
-        if ("ENVOYE".equals(p.statut())) {
-            // Déjà chez le comptable, pas encore budgété : il est prévenu que la liste a changé.
-            Projet maj = projet(id);
-            String message = maj.code() + " — " + maj.nom() + " : liste de besoins modifiée par la logistique ("
-                + maj.nombreBesoins() + " besoin(s), " + maj.prevuUsd().setScale(2, RoundingMode.HALF_UP).toPlainString()
-                + " USD estimés).";
-            for (RoleType role : List.of(RoleType.COMPTABLE, RoleType.DFIN)) {
-                notifications.notifierRole(role, TypeNotification.PROJET_A_BUDGETER, "Besoins du projet modifiés", message,
-                    "/budgets/projets", null);
-            }
-        }
-        return consulter(id);
     }
 
     /** Envoi au comptable, qui crée le budget du projet ; le comptable et le DFIN sont prévenus. */
