@@ -230,7 +230,8 @@ public class MobileMoneyService {
             note.getReference(), operateurMM.getNom(), operateur.getEmail(), saved.getNumeroRecu());
         // Le créateur de la note est prévenu du paiement, comme à la caisse.
         notificationService.notifierUtilisateur(note.getCreateur(), com.mbsc.finapp.domain.enums.TypeNotification.NOTE_PAYEE,
-            "Note payée", note.getReference() + " — reçu " + saved.getNumeroRecu(), "/notes-frais/" + note.getId(), note);
+            MessagePaiementNote.titre(note), MessagePaiementNote.message(note, saved.getNumeroRecu(), "par mobile money (" + operateurMM.getNom() + ")"),
+            "/notes-frais/" + note.getId(), note);
         return TransactionMobileMoneyResponse.from(saved);
     }
 

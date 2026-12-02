@@ -499,7 +499,7 @@ public class CaisseService {
             note.getReference(), caissier.getEmail(), saved.getNumeroRecu());
         notificationService.notifierUtilisateur(note.getCreateur(),
             com.mbsc.finapp.domain.enums.TypeNotification.NOTE_PAYEE,
-            "Note payée", note.getReference() + " — reçu " + saved.getNumeroRecu(),
+            MessagePaiementNote.titre(note), MessagePaiementNote.message(note, saved.getNumeroRecu(), "par la caisse"),
             "/notes-frais/" + note.getId(), note);
         return saved;
     }
