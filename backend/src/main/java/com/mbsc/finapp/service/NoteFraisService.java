@@ -951,9 +951,9 @@ public class NoteFraisService {
     private static final String COMPTE_FRAIS_ACHATS_MARCHANDISES = "6015";
     /** Frais sur achats de matières premières (provisions de cuisine). */
     private static final String COMPTE_FRAIS_ACHATS_MATIERES = "6025";
-    /** Frais d'achat des consommables (02/12/2026) : 6184 s'il existe, sinon 618. */
-    private static final String COMPTE_FRAIS_CONSOMMABLES = "6184";
-    private static final String COMPTE_FRAIS_CONSOMMABLES_DEFAUT = "618";
+    /** Frais d'achat des consommables (02/12/2026) : compte « Courses de Service » sous 618, créé s'il n'existe pas. */
+    public static final String COMPTE_FRAIS_CONSOMMABLES_PARENT = "618";
+    public static final String LIBELLE_FRAIS_CONSOMMABLES = "Courses de Service";
 
     /**
      * Impute la ligne de frais d'approche (transport, manutention) d'une note
@@ -983,17 +983,14 @@ public class NoteFraisService {
                 "Des frais de transport et manutention se répartissent sur des achats de marchandise : "
                 + "la note n'en contient aucun.");
         }
-        // Consommables (fournitures non stockables : 02/12/2026) : frais d'achat au compte 6184 s'il existe, sinon 618
-        // (autres frais de transport) ; à défaut des deux, le compte de fournitures du plus gros achat de la note.
+        // Consommables (fournitures non stockables : 02/12/2026) : frais d'achat au compte « Courses de Service » sous 618
+        // (créé au premier numéro libre s'il n'existe pas) ; sans compte 618, le compte de fournitures du plus gros achat.
         boolean tousConsommables = achats.stream().allMatch(a -> a.getArticle() != null
             && a.getArticle().getType() == TypeArticle.CONSOMMABLE && StockService.suiviHorsComptabilite(a.getArticle()));
         if (tousConsommables) {
-            java.util.Optional<CompteOHADA> transport = java.util.stream.Stream.of(COMPTE_FRAIS_CONSOMMABLES, COMPTE_FRAIS_CONSOMMABLES_DEFAUT)
-                .map(n -> compteRepository.findByNumero(n).orElse(null))
-                .filter(c -> c != null && c.isActif() && c.isImputable())
-                .findFirst();
-            if (transport.isPresent()) {
-                frais.get(0).setCompteImputation(transport.get());
+            if (compteRepository.existsByNumero(COMPTE_FRAIS_CONSOMMABLES_PARENT)) {
+                frais.get(0).setCompteImputation(ComptesCreesALaDemande.parLibelle(compteRepository,
+                    COMPTE_FRAIS_CONSOMMABLES_PARENT, LIBELLE_FRAIS_CONSOMMABLES));
                 return;
             }
             CompteOHADA compte = achats.stream()

@@ -38,11 +38,11 @@ const TYPES = [
   { value: 'FOURNITURES_BUREAU', title: 'Fournitures de bureau', comptes: '6055' },
   { value: 'PRODUITS_ENTRETIEN', title: "Fournitures d'entretien", comptes: '6054' },
   // Comptes directs (02/12/2026) : le compte détaillé s'il existe, sinon celui du type ; pas de sous-compte propre.
-  { value: 'PRODUITS_NETTOYAGE', title: 'Produits de nettoyage', comptes: '6054', detaille: '60541' },
-  { value: 'MATIERES_COMBUSTIBLES', title: 'Matières combustibles', comptes: '6042', detaille: '604213' },
+  { value: 'PRODUITS_NETTOYAGE', title: 'Produits de nettoyage', comptes: '6054', detaille: '60541', nomDetaille: 'Produits de nettoyage' },
+  { value: 'MATIERES_COMBUSTIBLES', title: 'Matières combustibles', comptes: '6042', detaille: '604213', nomDetaille: 'Carburant GROUPE Electro' },
   { value: 'CARBURANT', title: 'Carburant et autres énergies', comptes: '6053' },
-  { value: 'EAU', title: 'Eau', comptes: '6051', detaille: '60511' },
-  { value: 'ELECTRICITE', title: 'Électricité', comptes: '6052', detaille: '60521' },
+  { value: 'EAU', title: 'Eau', comptes: '6051', detaille: '60511', nomDetaille: 'Eau' },
+  { value: 'ELECTRICITE', title: 'Électricité', comptes: '6052', detaille: '60521', nomDetaille: 'Facture SNEL' },
   { value: 'PETIT_MATERIEL', title: 'Petit matériel et outillage', comptes: '6056' },
 ]
 const TYPES_PROFORMA = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
@@ -412,7 +412,7 @@ const noteCreee = ref<{ noteId: number, reference: string, montant: number, devi
           <v-text-field v-model="form.libelle" label="Nom *" variant="outlined" density="comfortable" autofocus />
           <v-select v-model="form.type" :items="TYPES" label="Type *" variant="outlined" density="comfortable"
             :disabled="!!form.id" :hint="form.id ? 'Le type fixe les comptes : il ne change plus après la création.' : (() => { const t: any = TYPES.find(x => x.value === form.type); return t?.detaille
-              ? `Compte de charge : ${t.detaille} s’il existe, sinon ${t.comptes}`
+              ? `Compte de charge : ${t.detaille} « ${t.nomDetaille} » (créé sous ${t.comptes} s’il manque)`
               : `Compte de charge : sous-compte de ${t?.comptes} (fournitures non stockables)` })()"
             persistent-hint class="mb-3" />
           <v-row dense>
