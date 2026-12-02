@@ -29,6 +29,12 @@ public class ProjetBudgetController {
         return service.consulter(id);
     }
 
+    /** Besoins modifiés par le comptable avant la création du budget (02/12/2026). */
+    @PutMapping("/{id}/besoins")
+    public ProjetService.Detail modifierBesoins(@PathVariable Long id, @Valid @RequestBody ProjetService.BesoinsRequest r) {
+        return service.modifierBesoins(id, r);
+    }
+
     @PostMapping("/{id}/retourner")
     public ProjetService.Projet retourner(@PathVariable Long id, @Valid @RequestBody ProjetBudgetService.RetourRequest r) {
         return service.retourner(id, r);

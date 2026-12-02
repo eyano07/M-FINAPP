@@ -75,6 +75,24 @@ public class ProjetBudgetService {
         return projets.consulter(id);
     }
 
+    /**
+     * Le comptable (ou le DFIN) modifie la liste des besoins d'un projet envoyé, avant d'en créer le budget (02/12/2026) :
+     * désignation, nature, unité, quantité, prix, ajout ou retrait d'un besoin. La logistique est prévenue.
+     */
+    @PreAuthorize(COMPTABILITE)
+    @Transactional
+    public ProjetService.Detail modifierBesoins(Long id, ProjetService.BesoinsRequest r) {
+        ProjetService.Projet p = projets.projet(id);
+        exigerEnvoye(p);
+        projets.remplacerBesoins(p, r);
+        ProjetService.Projet maj = projets.projet(id);
+        notifications.notifierRole(RoleType.LOGISTIQUE, TypeNotification.PROJET_A_BUDGETER, "Besoins du projet modifiés par le comptable",
+            maj.code() + " — " + maj.nom() + " : " + maj.nombreBesoins() + " besoin(s), "
+                + maj.prevuUsd().setScale(2, RoundingMode.HALF_UP).toPlainString() + " USD estimés.",
+            "/logistique/projets/" + id, null);
+        return projets.consulter(id);
+    }
+
     /** Retour à la logistique avec un motif (besoin à préciser, prix irréaliste...). */
     @PreAuthorize(COMPTABILITE)
     @Transactional
