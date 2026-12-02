@@ -961,6 +961,7 @@ const fmtTaux = computed(() =>
         />
       </div>
       <v-data-table
+        class="historique-caisse"
         :items="transactionsFiltrees"
         :loading="loading"
         density="comfortable"
@@ -980,6 +981,9 @@ const fmtTaux = computed(() =>
         ]"
       >
         <template #[`item.dateOperation`]="{ item }">{{ fmtDate(item.dateOperation) }}</template>
+        <template #[`item.libelle`]="{ item }">
+          <span class="historique-caisse__libelle" :title="item.libelle">{{ item.libelle }}</span>
+        </template>
         <template #[`item.heureOperation`]="{ item }">
           <span class="text-medium-emphasis">{{ fmtHeure(item.dateOperation) }}</span>
         </template>
@@ -1361,6 +1365,18 @@ const fmtTaux = computed(() =>
 </template>
 
 <style scoped>
+/* Historique sur tablette (02/12/2026) : colonnes sur une ligne, libellé limité à 2 lignes (texte complet au survol),
+   défilement horizontal du tableau plutôt qu'une colonne Libellé écrasée sur toute la hauteur. */
+.historique-caisse :deep(th),
+.historique-caisse :deep(td) { white-space: nowrap; }
+.historique-caisse :deep(td:nth-child(4)) { white-space: normal; min-width: 260px; max-width: 380px; }
+.historique-caisse__libelle {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.35;
+}
 .achat-section {
   font-size: 0.72rem;
   font-weight: 700;
