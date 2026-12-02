@@ -162,7 +162,12 @@ class BudgetNotificationsTest {
         // La simulation garde une seule ligne : le budget soumis la reprend, reste chez le DA, et la simulation disparaît.
         Budget simulation = budgets.findWithLignesById(11L).orElseThrow();
         simulation.getLignes().removeIf(l -> l.getCompte().getNumero().equals("7011"));
+        // 02/12/2026 : la simulation peut changer de période (ici décembre seul) ; appliquée, elle la reporte sur le budget.
+        simulation.setDuree(com.mbsc.finapp.domain.enums.DureeBudget.MENSUEL);
+        simulation.setPeriode(12);
         var maj = service.appliquerSimulation(11L);
+        assertThat(b.getDuree()).isEqualTo(com.mbsc.finapp.domain.enums.DureeBudget.MENSUEL);
+        assertThat(b.getPeriode()).isEqualTo(12);
 
         assertThat(maj.id()).isEqualTo(10L);
         assertThat(maj.statut()).isEqualTo(StatutBudget.SOUMIS);

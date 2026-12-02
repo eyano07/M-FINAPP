@@ -273,12 +273,8 @@ public class BudgetService {
         exigerEtat(budget, StatutBudget.BROUILLON, "modifier");
         DureeBudget duree = duree(req);
         int periode = periode(req, duree);
-        Budget simule = budget.getSimulationDe();
-        if (simule != null && (!simule.getExercice().equals(req.exercice()) || simule.getDuree() != duree
-                || simule.getPeriode() != periode)) {
-            throw new IllegalArgumentException("Une simulation porte sur la même période que le budget envoyé au DA ("
-                + simule.libellePeriode() + ").");
-        }
+        // Simulation (02/12/2026) : sa période peut changer (exercice, mois, trimestre...) ; appliquée, elle la reporte sur
+        // le budget envoyé au DA.
         Budget revise = budget.getRevisionDe();
         if (revise != null && (!revise.getExercice().equals(req.exercice()) || revise.getDuree() != duree
                 || revise.getPeriode() != periode)) {
@@ -470,6 +466,9 @@ public class BudgetService {
         List<LigneBudget> nouvelles = simulation.getLignes().stream().map(this::copie).toList();
         budget.setIntitule(simulation.getIntitule());
         budget.setObservation(simulation.getObservation());
+        budget.setExercice(simulation.getExercice());
+        budget.setDuree(simulation.getDuree());
+        budget.setPeriode(simulation.getPeriode());
         budget.setDateSoumission(Instant.now());
         budget.getLignes().clear();
         budgetRepository.flush();
