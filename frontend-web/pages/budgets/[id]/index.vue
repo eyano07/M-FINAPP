@@ -356,6 +356,24 @@ function serie(x: any): number[] {
   return decouper(x.realise).map((v, i) => centimes(v - p[i]))
 }
 
+/**
+ * Total général (03/12/2026) : résultat (produits − charges) moins les investissements, soit ce que le budget dégage
+ * (positif) ou doit trouver comme financement (négatif). Mois par mois et sur la période.
+ */
+const totalGeneral = computed(() => {
+  const r = suivi.value?.resultat
+  if (!r) return null
+  const inv = section('INVESTISSEMENTS')
+  const moins = (a: any[] | undefined, b: any[] | undefined) =>
+    (a || []).map((v: any, i: number) => centimes(Number(v || 0) - Number(b?.[i] || 0)))
+  return {
+    prevu: moins(r.prevu, inv?.prevu),
+    realise: moins(r.realise, inv?.realise),
+    prevuAnnuel: centimes(Number(r.prevuAnnuel || 0) - Number(inv?.prevuAnnuel || 0)),
+    realiseAnnuel: centimes(Number(r.realiseAnnuel || 0) - Number(inv?.realiseAnnuel || 0)),
+  }
+})
+
 /** Lignes du tableau : section, puis pour chaque nature ses lignes et son sous-total. */
 const blocs = computed(() => {
   if (!suivi.value) return []
@@ -1035,6 +1053,14 @@ const classeEcart = (section: string, v: number) => {
                 <td class="num">{{ fmtMontant(suivi.resultat.realiseAnnuel) }}</td>
                 <td colspan="3" />
               </tr>
+              <tr v-if="totalGeneral" class="bs-resultat bs-total-general">
+                <td />
+                <td>TOTAL GÉNÉRAL (résultat − investissements)</td>
+                <td v-for="(v, i) in serie(totalGeneral)" :key="i" class="num">{{ fmtMontant(v) }}</td>
+                <td class="num">{{ fmtMontant(totalGeneral.prevuAnnuel) }}</td>
+                <td class="num">{{ fmtMontant(totalGeneral.realiseAnnuel) }}</td>
+                <td colspan="3" />
+              </tr>
             </tbody>
           </table>
         </div>
@@ -1239,6 +1265,7 @@ const classeEcart = (section: string, v: number) => {
 .bs-sous-total td { background: var(--surface-2); font-weight: 600; }
 .bs-total td { background: #f1f5f9; font-weight: 800; }
 .bs-resultat td { background: #ede9fe; font-weight: 800; }
+.bs-total-general td { background: #ddd6fe; border-top: 2px solid #7c3aed; }
 .bs-commentaire { font-size: 0.72rem; color: var(--ink-soft); }
 .bs-favorable { color: #15803d; }
 .bs-defavorable { color: #b91c1c; font-weight: 600; }
@@ -1311,4 +1338,5 @@ html[data-theme='dark'] .bs-carte { border-color: var(--hairline) !important; }
 html[data-theme='dark'] .bs-carte--total { background: var(--surface-2) !important; }
 html[data-theme='dark'] .bs-cartes__section { background: color-mix(in srgb, #a5b4fc 11%, var(--surface)) !important; }
 html[data-theme='dark'] .bs-ligne-depassement td { background: color-mix(in srgb, #f19a9a 11%, var(--surface)) !important; }
+html[data-theme='dark'] .bs-total-general td { background: color-mix(in srgb, #a78bfa 22%, var(--surface)) !important; }
 </style>
