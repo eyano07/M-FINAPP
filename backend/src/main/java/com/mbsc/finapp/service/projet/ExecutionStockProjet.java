@@ -58,6 +58,26 @@ public class ExecutionStockProjet {
         return new Execution(recu, enAttente);
     }
 
+    /**
+     * Ce qu'une note a fait entrer dans le stock des projets, par compte « Projet — … », en USD : ses achats, moins ses
+     * retours de fonds. C'est sa part dans l'exécution ci-dessus (reçu ou en attente, selon que le bien a été affecté).
+     */
+    public Map<String, BigDecimal> achatsDeLaNote(Long noteId) {
+        Map<String, BigDecimal> parCompte = new HashMap<>();
+        jdbc.query("""
+            select c.numero, sum(m.montant_usd) as montant
+            from projet_mouvements m
+            join projet_articles a on a.id = m.article_id
+            join comptes_ohada c on c.id = a.compte_id
+            where m.note_id = ? and m.type in ('ACHAT', 'RETOUR_FONDS')
+            group by c.numero
+            """, rs -> {
+            BigDecimal montant = rs.getBigDecimal("montant");
+            if (montant != null && montant.signum() > 0) parCompte.put(rs.getString("numero"), montant);
+        }, noteId);
+        return parCompte;
+    }
+
     private static void ajouter(Map<String, BigDecimal[]> parCompte, String compte, int mois, BigDecimal montant) {
         if (mois < 1 || mois > 12 || montant == null) return;
         BigDecimal[] serie = parCompte.computeIfAbsent(compte, k -> {
