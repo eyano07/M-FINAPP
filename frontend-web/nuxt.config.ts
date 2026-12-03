@@ -11,6 +11,8 @@ export default defineNuxtConfig({
   // serveur et redirigeait vers /login avant même que le client ait pu
   // restaurer le token.
   ssr: false,
+  // Écran affiché pendant le téléchargement de l'application (03/12/2026), relayé par components/commun/EcranChargement.vue.
+  spaLoadingTemplate: 'spa-loading-template.html',
   compatibilityDate: '2025-01-01',
   devtools: { enabled: false },
 

@@ -1,6 +1,12 @@
 import { useAuthStore } from '~/stores/auth'
 import { useExerciceStore } from '~/stores/exercice'
 
+/**
+ * Requêtes API en cours (03/12/2026) : l'écran de chargement du démarrage reste affiché tant que la première page attend
+ * ses données (components/commun/EcranChargement.vue).
+ */
+export const requetesApiEnCours = ref(0)
+
 /** Promesse partagée : un seul rafraîchissement simultané pour toute l'app. */
 let refreshEnCours: Promise<boolean> | null = null
 
@@ -23,6 +29,7 @@ export function useApi() {
     retry: 1,
     retryStatusCodes: [401],
     onRequest({ options }) {
+      requetesApiEnCours.value++
       if (auth.accessToken) {
         options.headers = new Headers(options.headers as HeadersInit)
         options.headers.set('Authorization', `Bearer ${auth.accessToken}`)
@@ -34,6 +41,12 @@ export function useApi() {
         options.headers = new Headers(options.headers as HeadersInit)
         options.headers.set('X-Exercice', String(exercice.anneeChoisie))
       }
+    },
+    onResponse() {
+      requetesApiEnCours.value = Math.max(0, requetesApiEnCours.value - 1)
+    },
+    onRequestError() {
+      requetesApiEnCours.value = Math.max(0, requetesApiEnCours.value - 1)
     },
     async onResponseError({ response }) {
       // Mot de passe provisoire : le serveur n'ouvre que le changement de mot de passe (MotDePasseProvisoireFilter).
