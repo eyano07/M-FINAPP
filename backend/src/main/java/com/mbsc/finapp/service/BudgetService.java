@@ -294,6 +294,7 @@ public class BudgetService {
         budgetRepository.flush();   // les anciennes lignes partent avant l'insertion des nouvelles
         appliquerLignes(budget, req.lignes(), servicesDejaPresents);
         log.info("Budget modifie [{}]", budget.getReference());
+        publierLignesModifiees(budget);
         return BudgetResponse.from(budget);
     }
 
@@ -477,6 +478,7 @@ public class BudgetService {
         }
         budgetRepository.delete(simulation);
         budgetRepository.flush();
+        publierLignesModifiees(budget);
         BudgetResponse reponse = BudgetResponse.from(budget);
         log.info("Budget {} mis à jour depuis sa simulation par {}", budget.getReference(), auteur.getEmail());
         // Copie de la version mise à jour, qu'elle attende le DA ou la vérification du DFIN : le bloc « Modifications
@@ -489,6 +491,14 @@ public class BudgetService {
                 designation(budget) + " mis à jour par " + nom(auteur) + " : vérifiez-le puis transmettez-le au DA.", budget);
         }
         return reponse;
+    }
+
+    /** Budget d'un projet (03/12/2026) : ses lignes changées sont reportées sur les besoins du projet. */
+    private void publierLignesModifiees(Budget budget) {
+        if (evenements != null && budget.estSecondaire()) {
+            budgetRepository.flush();
+            evenements.publishEvent(new BudgetLignesModifiees(budget.getId()));
+        }
     }
 
     private LigneBudget copie(LigneBudget l) {

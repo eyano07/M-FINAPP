@@ -9,6 +9,8 @@ import com.mbsc.finapp.dto.budget.BudgetRequest;
 import com.mbsc.finapp.dto.budget.BudgetResponse;
 import com.mbsc.finapp.dto.budget.LigneBudgetRequest;
 import com.mbsc.finapp.exception.TransitionInvalideException;
+import com.mbsc.finapp.service.BudgetLignesModifiees;
+import com.mbsc.finapp.service.BudgetMisEnExecution;
 import com.mbsc.finapp.service.BudgetService;
 import com.mbsc.finapp.service.NotificationService;
 import jakarta.validation.Valid;
@@ -177,5 +179,114 @@ public class ProjetBudgetService {
             throw new TransitionInvalideException("Le projet " + p.code() + " n'attend pas de budget (statut « "
                 + p.statut().toLowerCase() + " »).");
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Besoins alignés sur le budget du projet (03/12/2026)
+    // ---------------------------------------------------------------------
+
+    @org.springframework.context.event.EventListener
+    @Transactional
+    public void apresModificationDuBudget(BudgetLignesModifiees e) {
+        synchroniserBesoins(e.budgetId());
+    }
+
+    @org.springframework.context.event.EventListener
+    @Transactional
+    public void apresMiseEnExecution(BudgetMisEnExecution e) {
+        synchroniserBesoins(e.budgetId());
+    }
+
+    /**
+     * Le comptable modifie le budget d'un projet (brouillon, simulation appliquée, révision mise en exécution) : chaque
+     * besoin prend le montant de sa ligne. Le prix unitaire est gardé, la quantité prévue (fiche de stock) suit :
+     * quantité = montant / prix. Une ligne ajoutée sur un compte « Projet … » devient un besoin (1 × montant) ; un besoin
+     * dont la ligne a disparu est retiré (ramené à 0 s'il a déjà des mouvements). La logistique est prévenue.
+     * Une simulation ou une révision encore en préparation ne touche pas aux besoins.
+     */
+    int synchroniserBesoins(Long budgetId) {
+        List<Map<String, Object>> b = jdbc.queryForList(
+            "select type_budget, simulation_de_id, revision_de_id, statut from budgets where id = ?", budgetId);
+        if (b.isEmpty() || !"SECONDAIRE".equals(b.get(0).get("type_budget")) || b.get(0).get("simulation_de_id") != null) {
+            return 0;
+        }
+        if (b.get(0).get("revision_de_id") != null && !"EN_EXECUTION".equals(b.get(0).get("statut"))) {
+            return 0;
+        }
+        Long racine = jdbc.queryForObject("""
+            with recursive r as (select id, revision_de_id from budgets where id = ?
+                                 union all select p.id, p.revision_de_id from budgets p join r on p.id = r.revision_de_id)
+            select id from r where revision_de_id is null
+            """, Long.class, budgetId);
+        List<Long> ids = jdbc.queryForList("select id from projets where budget_id = ? order by id", Long.class, racine);
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        Long projetId = ids.get(0);
+        Map<Long, BigDecimal> montants = new java.util.LinkedHashMap<>();
+        jdbc.query("select compte_id, sum(montant_prevu) as m from lignes_budget where budget_id = ? group by compte_id order by min(id)",
+            rs -> { montants.put(rs.getLong("compte_id"), rs.getBigDecimal("m")); }, budgetId);
+
+        int changes = 0;
+        for (Map<String, Object> a : jdbc.queryForList(
+                "select id, compte_id, quantite_prevue, prix_estime_usd from projet_articles where projet_id = ?", projetId)) {
+            Long articleId = ((Number) a.get("id")).longValue();
+            Long compteId = a.get("compte_id") == null ? null : ((Number) a.get("compte_id")).longValue();
+            if (compteId == null) continue;
+            BigDecimal montant = montants.remove(compteId);
+            BigDecimal quantite = (BigDecimal) a.get("quantite_prevue");
+            BigDecimal prix = (BigDecimal) a.get("prix_estime_usd");
+            if (montant == null) {
+                Integer mvts = jdbc.queryForObject("select count(*) from projet_mouvements where article_id = ?", Integer.class, articleId);
+                if (mvts != null && mvts > 0) {
+                    if (quantite.signum() != 0) {
+                        jdbc.update("update projet_articles set quantite_prevue = 0 where id = ?", articleId);
+                        changes++;
+                    }
+                } else {
+                    jdbc.update("delete from projet_articles where id = ?", articleId);
+                    changes++;
+                }
+                continue;
+            }
+            BigDecimal actuel = quantite.multiply(prix).setScale(2, RoundingMode.HALF_UP);
+            if (actuel.subtract(montant).abs().compareTo(new BigDecimal("0.01")) < 0) continue;
+            if (prix.signum() > 0) {
+                jdbc.update("update projet_articles set quantite_prevue = ? where id = ?",
+                    montant.divide(prix, 3, RoundingMode.HALF_UP), articleId);
+            } else {
+                jdbc.update("update projet_articles set quantite_prevue = 1, prix_estime_usd = ?, devise_prix = 'USD', prix_saisi = ? where id = ?",
+                    montant, montant, articleId);
+            }
+            changes++;
+        }
+        // Lignes ajoutées par le comptable sur un compte « Projet … » : nouveaux besoins.
+        for (Map.Entry<Long, BigDecimal> e : montants.entrySet()) {
+            List<Map<String, Object>> c = jdbc.queryForList("""
+                select c.numero, c.libelle, p.numero as parent from comptes_ohada c left join comptes_ohada p on p.id = c.parent_id
+                where c.id = ?
+                """, e.getKey());
+            if (c.isEmpty() || !ComptesProjetService.estCompteProjet((String) c.get(0).get("libelle"))) continue;
+            String libelle = (String) c.get(0).get("libelle");
+            String designation = libelle.replaceFirst("^(?i)projet\\s*[—–-]?\\s*", "").trim();
+            String numero = (String) c.get(0).get("numero");
+            Integer ordre = jdbc.queryForObject("select coalesce(max(ordre), -1) + 1 from projet_articles where projet_id = ?",
+                Integer.class, projetId);
+            jdbc.update("""
+                insert into projet_articles (projet_id, designation, unite, quantite_prevue, prix_estime_usd, nature, compte_parent,
+                                             compte_id, ordre, devise_prix, prix_saisi)
+                values (?, ?, null, 1, ?, ?, ?, ?, ?, 'USD', ?)
+                """, projetId, designation.isEmpty() ? libelle : designation, e.getValue(),
+                numero.startsWith("2") ? "ACQUISITION" : "ACHAT", c.get(0).get("parent"), e.getKey(), ordre, e.getValue());
+            changes++;
+        }
+        if (changes > 0) {
+            ProjetService.Projet p = projets.projet(projetId);
+            notifications.notifierRole(RoleType.LOGISTIQUE, TypeNotification.PROJET_A_BUDGETER, "Besoins du projet mis à jour",
+                p.code() + " — " + p.nom() + " : le comptable a modifié le budget du projet ; besoins et quantités prévues alignés ("
+                    + p.prevuUsd().setScale(2, RoundingMode.HALF_UP).toPlainString() + " USD).",
+                "/logistique/projets/" + projetId, null);
+        }
+        return changes;
     }
 }
