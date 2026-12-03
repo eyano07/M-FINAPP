@@ -34,6 +34,8 @@ const estDa = computed(() => auth.hasRole('DA'))
 const estDgLecture = computed(() => auth.hasRole('DG') && !auth.hasAnyRole(['DA', 'DFIN', 'COMPTABLE']))
 /** Simulation (V175) : brouillon de travail d'un budget envoyé au DA, hors circuit. */
 const estSimulation = computed(() => !!budget.value?.simulationDeId)
+// Budget d'un projet (secondaire) : modifié depuis la liste des besoins du projet (Logistique → Projets).
+const budgetProjet = computed(() => budget.value?.typeBudget === 'SECONDAIRE')
 const simulable = computed(() => ['SOUMIS', 'A_VERIFIER_DFIN'].includes(budget.value?.statut) && !estSimulation.value)
 // Application Android : les décisions du circuit seulement ; modifier, réviser, reprendre et supprimer se font sur le site.
 const surSite = !estApplicationMobile()
@@ -469,9 +471,12 @@ const classeEcart = (section: string, v: number) => {
       </v-alert>
 
       <v-card class="classroom-card pa-3 mb-4 no-print bs-actions">
-        <v-btn v-if="surSite && peutElaborer && budget.statut === 'BROUILLON'" color="primary" variant="tonal" prepend-icon="mdi-pencil" :to="`/budgets/${id}/modifier`">Modifier</v-btn>
-        <v-btn v-if="surSite && peutElaborer && simulable" color="deep-purple" variant="tonal" prepend-icon="mdi-flask-outline" :loading="action === 'simulation'" @click="transition('simulation')">Simuler une modification</v-btn>
-        <v-btn v-if="surSite && peutElaborer && estSimulation" color="deep-purple" prepend-icon="mdi-file-sync-outline" :loading="action === 'appliquer-simulation'" @click="actionAConfirmer = 'appliquer-simulation'">Mettre à jour le budget envoyé au {{ lDA }}</v-btn>
+        <!-- Budget d'un projet (03/12/2026) : il se modifie depuis les besoins du projet, côté logistique, pas ici. -->
+        <v-btn v-if="surSite && peutElaborer && budgetProjet && ['BROUILLON', 'SOUMIS', 'A_VERIFIER_DFIN'].includes(budget.statut)" color="primary" variant="tonal"
+          prepend-icon="mdi-format-list-checks" to="/logistique/projets">Modifier les besoins du projet</v-btn>
+        <v-btn v-if="surSite && peutElaborer && budget.statut === 'BROUILLON' && !budgetProjet" color="primary" variant="tonal" prepend-icon="mdi-pencil" :to="`/budgets/${id}/modifier`">Modifier</v-btn>
+        <v-btn v-if="surSite && peutElaborer && simulable && !budgetProjet" color="deep-purple" variant="tonal" prepend-icon="mdi-flask-outline" :loading="action === 'simulation'" @click="transition('simulation')">Simuler une modification</v-btn>
+        <v-btn v-if="surSite && peutElaborer && estSimulation && !budgetProjet" color="deep-purple" prepend-icon="mdi-file-sync-outline" :loading="action === 'appliquer-simulation'" @click="actionAConfirmer = 'appliquer-simulation'">Mettre à jour le budget envoyé au {{ lDA }}</v-btn>
         <v-btn v-if="peutElaborer && budget.statut === 'BROUILLON' && !estSimulation" color="blue" prepend-icon="mdi-send" :loading="action === 'soumettre'" @click="actionAConfirmer = 'soumettre'">Soumettre au {{ estDfin ? lDA : lDFIN }}</v-btn>
         <v-btn v-if="estDfin && budget.statut === 'A_VERIFIER_DFIN'" color="orange" prepend-icon="mdi-file-check-outline" :loading="action === 'verifier'" @click="actionAConfirmer = 'verifier'">Vérifier et transmettre au {{ lDA }}</v-btn>
         <v-btn v-if="estDfin && budget.statut === 'A_VERIFIER_DFIN'" color="error" variant="tonal" prepend-icon="mdi-close-octagon" @click="dialogueMotif = 'rejeter'">Rejeter</v-btn>

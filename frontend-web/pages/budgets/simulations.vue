@@ -40,7 +40,8 @@ async function charger() {
     const [sims, liste] = await Promise.all([api<Budget[]>('/budgets/simulations'), api<any[]>('/budgets')])
     simulations.value = sims
     const avecSimulation = new Set(sims.map(s => s.simulationDeId))
-    candidats.value = liste.filter(b => ENVOYES.includes(b.statut) && !avecSimulation.has(b.id))
+    // Budgets de projet exclus (03/12/2026) : ils se modifient depuis les besoins du projet, côté logistique.
+    candidats.value = liste.filter(b => ENVOYES.includes(b.statut) && !avecSimulation.has(b.id) && b.typeBudget !== 'SECONDAIRE')
     await Promise.all(sims.filter(s => s.simulationDeId).map(async (s) => {
       origines[s.simulationDeId!] = await api<Budget>(`/budgets/${s.simulationDeId}`).catch(() => null as any)
     }))

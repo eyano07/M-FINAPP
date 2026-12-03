@@ -45,4 +45,9 @@ public interface BudgetRepository extends JpaRepository<Budget, Long> {
     @org.springframework.data.jpa.repository.Query(nativeQuery = true, value =
         "update projets set budget_id = null, statut = 'ENVOYE', budgete_le = null where budget_id = :budgetId")
     int detacherDesProjets(@org.springframework.data.repository.query.Param("budgetId") Long budgetId);
+
+    /** Budget d'un projet (03/12/2026) : un projet est rattaché à ce budget (sa version initiale). */
+    @org.springframework.data.jpa.repository.Query(nativeQuery = true, value =
+        "select exists (select 1 from projets where budget_id = :budgetId)")
+    boolean estBudgetDeProjet(@org.springframework.data.repository.query.Param("budgetId") Long budgetId);
 }

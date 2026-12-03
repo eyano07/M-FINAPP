@@ -269,6 +269,39 @@ public class BudgetService {
     @PreAuthorize(ECRITURE)
     @Transactional
     public BudgetResponse modifier(Long id, BudgetRequest req) {
+        Budget cible = charger(id);
+        exigerHorsProjet(cible.getSimulationDe() != null ? cible.getSimulationDe() : cible);
+        return modifierInterne(id, req);
+    }
+
+    /**
+     * Budget d'un projet (03/12/2026) : il se modifie depuis la liste des besoins du projet (Logistique → Projets), jamais
+     * directement ni par une simulation dans le module Budget.
+     */
+    private void exigerHorsProjet(Budget budget) {
+        if (budget.estSecondaire() && budgetRepository.estBudgetDeProjet(budget.racineId())) {
+            throw new TransitionInvalideException("Le budget " + budget.getReference() + " est celui d'un projet : modifiez "
+                + "ses besoins dans Logistique → Projets (onglet Besoins), le budget est mis à jour automatiquement.");
+        }
+    }
+
+    /**
+     * Mise à jour du budget d'un projet depuis ses besoins (03/12/2026) : brouillon modifié directement ; budget chez le
+     * DFIN ou le DA mis à jour par une simulation appliquée aussitôt (copie de soumission, notification du DFIN ou du DA).
+     */
+    @PreAuthorize(ECRITURE)
+    @Transactional
+    public BudgetResponse mettreAJourDepuisProjet(Long id, BudgetRequest req) {
+        Budget budget = charger(id);
+        if (budget.getStatut() == StatutBudget.BROUILLON) {
+            return modifierInterne(id, req);
+        }
+        BudgetResponse simulation = simulerInterne(id);
+        modifierInterne(simulation.id(), req);
+        return appliquerSimulationInterne(simulation.id());
+    }
+
+    private BudgetResponse modifierInterne(Long id, BudgetRequest req) {
         Budget budget = charger(id);
         exigerEtat(budget, StatutBudget.BROUILLON, "modifier");
         DureeBudget duree = duree(req);
@@ -408,6 +441,12 @@ public class BudgetService {
     @PreAuthorize(ECRITURE)
     @Transactional
     public BudgetResponse simuler(Long id) {
+        Budget cible = charger(id);
+        exigerHorsProjet(cible.getSimulationDe() != null ? cible.getSimulationDe() : cible);
+        return simulerInterne(id);
+    }
+
+    private BudgetResponse simulerInterne(Long id) {
         Budget budget = charger(id);
         if (budget.getSimulationDe() != null) {
             return BudgetResponse.from(budget);
@@ -449,6 +488,14 @@ public class BudgetService {
     @PreAuthorize(ECRITURE)
     @Transactional
     public BudgetResponse appliquerSimulation(Long id) {
+        Budget cible = charger(id);
+        if (cible.getSimulationDe() != null) {
+            exigerHorsProjet(cible.getSimulationDe());
+        }
+        return appliquerSimulationInterne(id);
+    }
+
+    private BudgetResponse appliquerSimulationInterne(Long id) {
         Budget simulation = charger(id);
         Budget budget = simulation.getSimulationDe();
         if (budget == null) {
