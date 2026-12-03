@@ -3,7 +3,7 @@ import { useExerciceStore } from '~/stores/exercice'
 
 /**
  * Requêtes API en cours (03/12/2026) : l'écran de chargement du démarrage reste affiché tant que la première page attend
- * ses données (components/commun/EcranChargement.vue).
+ * ses données (plugins/ecran-chargement.client.ts).
  */
 export const requetesApiEnCours = ref(0)
 
