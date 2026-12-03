@@ -259,6 +259,8 @@ public final class AuditLibelles {
         r("POST", "/logistique/projets/synchroniser", "Synchronisation du stock des projets avec les notes payées");
         r("POST", "/logistique/consommables/sorties", "Sortie de consommables");
         r("PUT", "/budgets/projets/{}/besoins", "Besoins du projet n° {0} modifiés par le comptable");
+        r("DELETE", "/logistique/projets/{}/affectations/{}", "Affectation annulée (projet n° {0}, mouvement n° {1})");
+        r("PUT", "/logistique/projets/{}/affectations/{}", "Affectation ajustée (projet n° {0}, mouvement n° {1})");
         r("POST", "/budgets/projets/{}/retourner", "Projet n° {0} retourné à la logistique");
         r("POST", "/budgets/projets/{}/budget", "Création du budget du projet n° {0}");
         r("POST", "/transport/vehicules", "Création d'un véhicule");

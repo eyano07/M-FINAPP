@@ -82,6 +82,19 @@ public class ProjetController {
         return service.aAffecter();
     }
 
+    /** Annulation d'une affectation (03/12/2026). */
+    @DeleteMapping("/{id}/affectations/{mouvementId}")
+    public ProjetService.Detail annulerAffectation(@PathVariable Long id, @PathVariable Long mouvementId) {
+        return service.annulerAffectation(id, mouvementId);
+    }
+
+    /** Ajustement de la quantité d'une affectation (03/12/2026). */
+    @PutMapping("/{id}/affectations/{mouvementId}")
+    public ProjetService.Detail ajusterAffectation(@PathVariable Long id, @PathVariable Long mouvementId,
+                                                   @Valid @RequestBody ProjetService.AjustementAffectationRequest r) {
+        return service.ajusterAffectation(id, mouvementId, r);
+    }
+
     @PostMapping("/articles/{articleId}/affectation")
     public ProjetService.Article affecterArticle(@PathVariable Long articleId, @RequestBody ProjetService.AffectationRequest r) {
         return service.affecterArticle(articleId, r);

@@ -28,6 +28,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Projets (V167), côté logistique : le logisticien crée le projet et sa liste de besoins, l'envoie au comptable (qui en
@@ -441,6 +442,88 @@ public class ProjetService {
         inserer(a.id(), date, "AFFECTATION_SORTIE", q.negate(), valeur.negate(), articleCible, commentaire, auteur);
         inserer(articleCible, date, "AFFECTATION", q, valeur, a.id(), "Reçu du stock commun des projets", auteur);
         return article(articleCible);
+    }
+
+    /** Nouvelle quantité d'une affectation (03/12/2026). */
+    public record AjustementAffectationRequest(@NotNull @DecimalMin("0.001") BigDecimal quantite) { }
+
+    /**
+     * Annule une affectation (03/12/2026) : le bien revient au stock commun des projets comme s'il n'avait jamais été
+     * affecté (les deux mouvements, réception au projet et sortie du stock commun, sont retirés). Refusé si le projet a
+     * déjà utilisé ou rendu une partie du bien (son solde ne couvre plus la quantité affectée).
+     */
+    @PreAuthorize(ECRITURE)
+    @Transactional
+    public Detail annulerAffectation(Long projetId, Long mouvementId) {
+        long[] paire = paireAffectation(projetId, mouvementId);
+        Article recu = article(paire[1]);
+        BigDecimal q = jdbc.queryForObject("select quantite from projet_mouvements where id = ?", BigDecimal.class, mouvementId);
+        if (recu.solde().compareTo(q) < 0) {
+            throw new IllegalArgumentException("« " + recu.designation() + " » : le projet a déjà utilisé ou rendu une partie de ce bien "
+                + "(solde " + recu.solde().stripTrailingZeros().toPlainString() + ") ; ajustez l'affectation plutôt que de l'annuler.");
+        }
+        jdbc.update("delete from projet_mouvements where id in (?, ?)", mouvementId, paire[0]);
+        return consulter(projetId);
+    }
+
+    /**
+     * Ajuste la quantité d'une affectation (03/12/2026) : plus (pris dans le stock commun des projets) ou moins (rendu au
+     * stock commun), au même coût unitaire. Les deux mouvements de l'affectation sont corrigés ensemble.
+     */
+    @PreAuthorize(ECRITURE)
+    @Transactional
+    public Detail ajusterAffectation(Long projetId, Long mouvementId, AjustementAffectationRequest r) {
+        long[] paire = paireAffectation(projetId, mouvementId);
+        Map<String, Object> m = jdbc.queryForMap("select quantite, montant_usd, article_lie_id from projet_mouvements where id = ?", mouvementId);
+        BigDecimal ancienne = (BigDecimal) m.get("quantite");
+        BigDecimal montant = (BigDecimal) m.get("montant_usd");
+        BigDecimal nouvelle = r.quantite().setScale(3, RoundingMode.HALF_UP);
+        BigDecimal ecart = nouvelle.subtract(ancienne);
+        if (ecart.signum() == 0) return consulter(projetId);
+        Article recu = article(paire[1]);
+        Article commun = article(((Number) m.get("article_lie_id")).longValue());
+        if (ecart.signum() < 0 && recu.solde().add(ecart).signum() < 0) {
+            throw new IllegalArgumentException("« " + recu.designation() + " » : le projet n'en a plus que "
+                + recu.solde().stripTrailingZeros().toPlainString() + " ; l'affectation ne peut pas descendre à "
+                + nouvelle.stripTrailingZeros().toPlainString() + ".");
+        }
+        if (ecart.signum() > 0 && commun.solde().compareTo(ecart) < 0) {
+            throw new IllegalArgumentException("« " + commun.designation() + " » : il ne reste que "
+                + commun.solde().stripTrailingZeros().toPlainString() + " dans le stock commun des projets.");
+        }
+        BigDecimal valeur = montant.multiply(nouvelle).divide(ancienne, 2, RoundingMode.HALF_UP);
+        jdbc.update("update projet_mouvements set quantite = ?, montant_usd = ? where id = ?", nouvelle, valeur, mouvementId);
+        jdbc.update("update projet_mouvements set quantite = ?, montant_usd = ? where id = ?", nouvelle.negate(), valeur.negate(), paire[0]);
+        return consulter(projetId);
+    }
+
+    /**
+     * Affectation {@code mouvementId} (réception au projet) et la sortie du stock commun qui l'accompagne ; verrouille les
+     * deux articles. Renvoie {id de la sortie, id de l'article du projet}.
+     */
+    private long[] paireAffectation(Long projetId, Long mouvementId) {
+        exigerProjetActif(projet(projetId));
+        List<Map<String, Object>> l = jdbc.queryForList("""
+            select m.id, m.article_id, m.article_lie_id, m.quantite, m.type, a.projet_id
+            from projet_mouvements m join projet_articles a on a.id = m.article_id where m.id = ?
+            """, mouvementId);
+        if (l.isEmpty() || !"AFFECTATION".equals(l.get(0).get("type")) || l.get(0).get("projet_id") == null
+                || ((Number) l.get(0).get("projet_id")).longValue() != projetId) {
+            throw new IllegalArgumentException("Ce mouvement n'est pas une affectation de ce projet.");
+        }
+        long articleProjet = ((Number) l.get(0).get("article_id")).longValue();
+        long articleCommun = ((Number) l.get(0).get("article_lie_id")).longValue();
+        verrouiller(articleCommun);
+        verrouiller(articleProjet);
+        List<Long> sortie = jdbc.queryForList("""
+            select id from projet_mouvements
+            where article_id = ? and article_lie_id = ? and type = 'AFFECTATION_SORTIE' and quantite = ? and id < ?
+            order by id desc limit 1
+            """, Long.class, articleCommun, articleProjet, ((BigDecimal) l.get(0).get("quantite")).negate(), mouvementId);
+        if (sortie.isEmpty()) {
+            throw new IllegalArgumentException("La sortie du stock commun liée à cette affectation est introuvable.");
+        }
+        return new long[] { sortie.get(0), articleProjet };
     }
 
     /** Affecte une acquisition (fiche d'immobilisation) à un projet, ou la retire (projetId null). */

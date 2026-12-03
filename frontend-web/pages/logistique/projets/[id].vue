@@ -133,6 +133,33 @@ async function enregistrerMouvement() {
   }
 }
 
+// ── Affectations : annuler ou ajuster (03/12/2026) ──────────────────────
+const affectationModifiable = (m: Mouvement) => peutEcrire.value && m.type === 'AFFECTATION' && detail.value?.projet.statut !== 'CLOTURE'
+async function annulerAffectation(m: Mouvement) {
+  if (!(await dialogues.confirmer({ titre: 'Annuler cette affectation ?', bouton: 'Annuler l’affectation', nature: 'attention',
+    message: `${fmtQ(m.quantite)} « ${m.designation} » (${fmt(m.montantUsd)} USD) retournent au stock commun des projets, comme s’ils n’avaient jamais été affectés.` }))) return
+  try {
+    detail.value = await api<Detail>(`/logistique/projets/${id.value}/affectations/${m.id}`, { method: 'DELETE' })
+    succes.value = 'Affectation annulée : le bien est revenu au stock commun des projets.'
+  } catch (e) {
+    erreur.value = messageErreurApi(e, "L'affectation n'a pas été annulée.")
+  }
+}
+async function ajusterAffectation(m: Mouvement) {
+  const saisie = await dialogues.saisir({ titre: `Ajuster l’affectation — ${m.designation}`, libelle: 'Nouvelle quantité affectée',
+    message: `Actuellement ${fmtQ(m.quantite)}. Plus : pris dans le stock commun des projets ; moins : rendu au stock commun.`,
+    obligatoire: true, multiligne: false, inputmode: 'decimal', placeholder: String(m.quantite), bouton: 'Ajuster' })
+  if (saisie == null) return
+  const quantite = Number(String(saisie).replace(',', '.'))
+  if (!(quantite > 0)) { erreur.value = 'La quantité doit être positive (pour tout rendre, annulez l’affectation).'; return }
+  try {
+    detail.value = await api<Detail>(`/logistique/projets/${id.value}/affectations/${m.id}`, { method: 'PUT', body: { quantite } })
+    succes.value = 'Affectation ajustée.'
+  } catch (e) {
+    erreur.value = messageErreurApi(e, "L'affectation n'a pas été ajustée.")
+  }
+}
+
 // ── Acquisitions ─────────────────────────────────────────────────────────
 const acq = reactive({ ouvert: false, liste: [] as Acquisition[], choix: null as number | null, enCours: false })
 async function ouvrirAffectation() {
@@ -345,9 +372,9 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
       </v-table>
       <div class="pa-4 pb-2 bloc-titre">Mouvements</div>
       <v-table density="compact">
-        <thead><tr><th>Date</th><th>Article</th><th>Mouvement</th><th class="text-end">Quantité</th><th class="text-end">Montant (USD)</th><th>Pièce / projet</th><th>Commentaire</th></tr></thead>
+        <thead><tr><th>Date</th><th>Article</th><th>Mouvement</th><th class="text-end">Quantité</th><th class="text-end">Montant (USD)</th><th>Pièce / projet</th><th>Commentaire</th><th v-if="peutEcrire" class="no-print" /></tr></thead>
         <tbody>
-          <tr v-if="!detail.mouvements.length"><td colspan="7" class="text-center text-medium-emphasis py-4">Aucun mouvement.</td></tr>
+          <tr v-if="!detail.mouvements.length"><td :colspan="peutEcrire ? 8 : 7" class="text-center text-medium-emphasis py-4">Aucun mouvement.</td></tr>
           <tr v-for="m in detail.mouvements" :key="m.id">
             <td class="text-no-wrap">{{ fmtDate(m.date) }}</td>
             <td>{{ m.designation }}</td>
@@ -356,6 +383,12 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
             <td class="text-end">{{ fmt(m.montantUsd) }}</td>
             <td class="text-caption"><NuxtLink v-if="m.noteId" :to="`/notes-frais/${m.noteId}`">{{ m.noteReference }}</NuxtLink><template v-else>{{ m.projetLie || '—' }}</template></td>
             <td class="text-caption">{{ m.commentaire }}</td>
+            <td v-if="peutEcrire" class="text-no-wrap no-print">
+              <template v-if="affectationModifiable(m)">
+                <v-btn size="small" variant="text" @click="ajusterAffectation(m)">Ajuster</v-btn>
+                <v-btn size="small" variant="text" color="error" @click="annulerAffectation(m)">Annuler</v-btn>
+              </template>
+            </td>
           </tr>
         </tbody>
       </v-table>
