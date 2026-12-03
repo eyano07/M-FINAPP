@@ -48,7 +48,11 @@ useHead({ title: computed(() => (detail.value ? `Projet ${detail.value.projet.co
 const modifiable = computed(() => ['BROUILLON', 'RETOURNE', 'ENVOYE'].includes(detail.value?.projet.statut || ''))
 const dejaEnvoye = computed(() => detail.value?.projet.statut === 'ENVOYE')
 // Le comptable (ou le DFIN) modifie aussi les besoins d'un projet envoyé, avant de créer son budget (02/12/2026).
-const edition = computed(() => (peutEcrire.value && modifiable.value) || (peutBudgeter.value && dejaEnvoye.value))
+// Projet budgété dont le budget n'est pas encore approuvé (03/12/2026) : le comptable modifie ici les besoins, et le budget
+// envoyé au DFIN ou au DA est mis à jour (au lieu de passer par la simulation du budget).
+const budgetModifiable = computed(() => detail.value?.projet.statut === 'BUDGETE'
+  && ['BROUILLON', 'A_VERIFIER_DFIN', 'SOUMIS'].includes(detail.value?.projet.budgetStatut || ''))
+const edition = computed(() => (peutEcrire.value && modifiable.value) || (peutBudgeter.value && (dejaEnvoye.value || budgetModifiable.value)))
 const parLeComptable = computed(() => !peutEcrire.value && peutBudgeter.value)
 const supprimable = computed(() => ['BROUILLON', 'RETOURNE'].includes(detail.value?.projet.statut || ''))
 
@@ -60,7 +64,7 @@ async function charger() {
     detail.value = d
     tous.value = l
     tauxDuJour.value = Number(t.taux) || 0
-    besoins.value = d.articles.map(a => ({ designation: a.designation, unite: a.unite || '', quantite: Number(a.quantitePrevue),
+    besoins.value = d.articles.map(a => ({ id: a.id, designation: a.designation, unite: a.unite || '', quantite: Number(a.quantitePrevue),
       enFc: a.devisePrix === 'CDF', prix: Number(a.devisePrix === 'CDF' && a.prixSaisi != null ? a.prixSaisi : a.prixEstimeUsd), nature: a.nature }))
     if (!besoins.value.length && edition.value) { onglet.value = 'besoins'; ajouterBesoin() }
   } catch (e) {
@@ -71,7 +75,7 @@ onMounted(() => { charger(); parametresStore.charger() })
 
 // ── Besoins ──────────────────────────────────────────────────────────────
 // Prix saisi en dollars ou, case « FC » cochée, en francs : le total est toujours en dollars, au taux du jour.
-interface Besoin { designation: string, unite: string, quantite: number | null, prix: number | null, enFc: boolean, nature: 'ACHAT' | 'ACQUISITION' }
+interface Besoin { id?: number | null, designation: string, unite: string, quantite: number | null, prix: number | null, enFc: boolean, nature: 'ACHAT' | 'ACQUISITION' }
 const besoins = ref<Besoin[]>([])
 const tauxDuJour = ref(0)
 function ajouterBesoin() { besoins.value.push({ designation: '', unite: '', quantite: 1, prix: 0, enFc: false, nature: 'ACHAT' }) }
@@ -89,12 +93,13 @@ async function enregistrerBesoins(puisEnvoyer = false) {
     const chemin = parLeComptable.value ? `/budgets/projets/${id.value}/besoins` : `/logistique/projets/${id.value}/besoins`
     await api(chemin, { method: 'PUT', body: { besoins: besoins.value.map(b => ({
       designation: b.designation.trim(), unite: b.unite.trim() || null, quantite: Number(b.quantite), prixEstimeUsd: Number(b.prix),
-      devise: b.enFc ? 'CDF' : 'USD', nature: b.nature })) } })
+      devise: b.enFc ? 'CDF' : 'USD', nature: b.nature, id: b.id ?? null })) } })
     if (puisEnvoyer) {
       await api(`/logistique/projets/${id.value}/envoyer`, { method: 'POST' })
       succes.value = 'Projet envoyé au comptable, qui va créer son budget.'
     } else {
-      succes.value = parLeComptable.value ? 'Besoins modifiés : la logistique est prévenue.'
+      succes.value = parLeComptable.value && budgetModifiable.value ? 'Besoins modifiés et budget du projet mis à jour : la logistique est prévenue.'
+        : parLeComptable.value ? 'Besoins modifiés : la logistique est prévenue.'
         : dejaEnvoye.value ? 'Besoins modifiés : le comptable est prévenu.' : 'Besoins enregistrés.'
     }
     await charger()
@@ -292,15 +297,20 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
       <div v-if="edition" class="pa-4 d-flex flex-wrap ga-2 no-print">
         <v-btn variant="tonal" prepend-icon="mdi-plus" @click="ajouterBesoin">Ajouter un besoin</v-btn>
         <v-spacer />
-        <span v-if="parLeComptable" class="text-caption text-medium-emphasis align-self-center">
+        <span v-if="parLeComptable && budgetModifiable" class="text-caption text-medium-emphasis align-self-center">
+          Le budget {{ detail.projet.budgetReference }} n'est pas encore approuvé : vos modifications le mettent à jour
+          (le {{ detail.projet.budgetStatut === 'SOUMIS' ? 'DA' : 'DFIN' }} en est prévenu) et la logistique est prévenue.
+        </span>
+        <span v-else-if="parLeComptable" class="text-caption text-medium-emphasis align-self-center">
           Modifiable jusqu'à la création du budget : la logistique est prévenue de chaque changement.
         </span>
         <span v-else-if="dejaEnvoye" class="text-caption text-medium-emphasis align-self-center">
           Déjà chez le comptable : modifiable jusqu'à la création du budget, le comptable est prévenu de chaque changement.
         </span>
-        <v-btn :variant="dejaEnvoye ? 'flat' : 'outlined'" :color="dejaEnvoye ? 'primary' : undefined" :loading="occupe" :disabled="!besoinsValides || (dejaEnvoye && !besoins.length)"
-          prepend-icon="mdi-content-save-outline" @click="enregistrerBesoins(false)">{{ dejaEnvoye ? 'Enregistrer les modifications' : 'Enregistrer' }}</v-btn>
-        <v-btn v-if="!dejaEnvoye" color="primary" :loading="occupe" :disabled="!besoinsValides || !besoins.length" prepend-icon="mdi-send" @click="enregistrerBesoins(true)">Envoyer au comptable</v-btn>
+        <v-btn :variant="dejaEnvoye || budgetModifiable ? 'flat' : 'outlined'" :color="dejaEnvoye || budgetModifiable ? 'primary' : undefined" :loading="occupe"
+          :disabled="!besoinsValides || ((dejaEnvoye || budgetModifiable) && !besoins.length)"
+          prepend-icon="mdi-content-save-outline" @click="enregistrerBesoins(false)">{{ budgetModifiable ? 'Enregistrer et mettre à jour le budget' : dejaEnvoye ? 'Enregistrer les modifications' : 'Enregistrer' }}</v-btn>
+        <v-btn v-if="!dejaEnvoye && !budgetModifiable" color="primary" :loading="occupe" :disabled="!besoinsValides || !besoins.length" prepend-icon="mdi-send" @click="enregistrerBesoins(true)">Envoyer au comptable</v-btn>
       </div>
       <p v-else-if="detail.projet.statut === 'ENVOYE'" class="pa-4 mb-0 text-medium-emphasis">En attente du comptable, qui crée le budget du projet.</p>
     </v-card>

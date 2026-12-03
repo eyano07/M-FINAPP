@@ -102,7 +102,9 @@ public class ProjetService {
                                 @NotNull @DecimalMin("0.00") BigDecimal prixEstimeUsd,
                                 @NotNull @Pattern(regexp = "ACHAT|ACQUISITION") String nature,
                                 /** USD ou CDF (prix saisi en francs, converti en dollars au taux du jour). */
-                                @Pattern(regexp = "USD|CDF") String devise) { }
+                                @Pattern(regexp = "USD|CDF") String devise,
+                                /** Besoin existant (03/12/2026 : modification par le comptable d'un projet budgété) ; null = nouveau. */
+                                Long id) { }
 
     public record BesoinsRequest(@NotNull @Valid List<BesoinRequest> besoins) { }
 
@@ -270,6 +272,19 @@ public class ProjetService {
      * Remplace les besoins d'un projet (02/12/2026 : aussi par le comptable, avant de créer le budget). La garde de rôle et
      * de statut est portée par l'appelant.
      */
+    /** Prix d'un besoin en dollars, et prix tel que saisi (francs convertis au taux du jour). */
+    BigDecimal[] prixUsdEtSaisi(BesoinRequest b) {
+        BigDecimal prixSaisi = b.prixEstimeUsd().setScale(2, RoundingMode.HALF_UP);
+        if (!"CDF".equals(b.devise())) {
+            return new BigDecimal[] { prixSaisi, prixSaisi };
+        }
+        BigDecimal taux = conversion.tauxCourant();
+        if (taux == null || taux.signum() <= 0) {
+            throw new IllegalArgumentException("Aucun taux de change du jour : impossible de convertir un prix en francs.");
+        }
+        return new BigDecimal[] { prixSaisi.divide(taux, 2, RoundingMode.HALF_UP), prixSaisi };
+    }
+
     void remplacerBesoins(Projet p, BesoinsRequest r) {
         Long id = p.id();
         if ("ENVOYE".equals(p.statut()) && r.besoins().isEmpty()) {

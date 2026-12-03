@@ -85,6 +85,9 @@ public class ProjetBudgetService {
     @Transactional
     public ProjetService.Detail modifierBesoins(Long id, ProjetService.BesoinsRequest r) {
         ProjetService.Projet p = projets.projet(id);
+        if ("BUDGETE".equals(p.statut())) {
+            return modifierBesoinsEtBudget(p, r);
+        }
         exigerEnvoye(p);
         projets.remplacerBesoins(p, r);
         ProjetService.Projet maj = projets.projet(id);
@@ -288,5 +291,100 @@ public class ProjetBudgetService {
                 "/logistique/projets/" + projetId, null);
         }
         return changes;
+    }
+
+    // ---------------------------------------------------------------------
+    // Projet budgété : le comptable modifie les besoins, le budget envoyé au DA suit (03/12/2026)
+    // ---------------------------------------------------------------------
+
+    private static final List<String> BUDGET_MODIFIABLE = List.of("BROUILLON", "A_VERIFIER_DFIN", "SOUMIS");
+
+    /**
+     * Projet dont le budget est créé mais pas encore approuvé : le comptable modifie ici la liste des besoins (quantités,
+     * prix, ajout, retrait) au lieu de passer par la simulation du budget. Les besoins sont mis à jour en place (leurs
+     * comptes « Projet … » sont gardés ; un nouveau besoin reçoit son compte), puis le budget suit : brouillon modifié
+     * directement, budget chez le DFIN ou le DA mis à jour par une simulation appliquée aussitôt (copie de soumission,
+     * notification du DFIN ou du DA). La logistique est prévenue.
+     */
+    private ProjetService.Detail modifierBesoinsEtBudget(ProjetService.Projet p, ProjetService.BesoinsRequest r) {
+        if (r.besoins().isEmpty()) {
+            throw new IllegalArgumentException("Gardez au moins un besoin dans le projet.");
+        }
+        Long version = jdbc.queryForObject("""
+            with recursive lignee as (select id from budgets where id = ?
+                                      union all select b.id from budgets b join lignee l on b.revision_de_id = l.id)
+            select max(id) from lignee
+            """, Long.class, p.budgetId());
+        Map<String, Object> budget = jdbc.queryForMap(
+            "select statut, intitule, exercice, observation, duree, periode from budgets where id = ?", version);
+        if (!BUDGET_MODIFIABLE.contains((String) budget.get("statut"))) {
+            throw new TransitionInvalideException("Le budget du projet " + p.code() + " est déjà « "
+                + budget.get("statut").toString().toLowerCase() + " » : ses besoins ne se modifient plus ici (faites une révision du budget).");
+        }
+
+        // Besoins mis à jour en place.
+        Map<Long, ProjetService.Article> existants = new HashMap<>();
+        projets.articles(p.id()).forEach(a -> existants.put(a.id(), a));
+        java.util.Set<Long> gardes = new java.util.HashSet<>();
+        int ordre = 0;
+        for (ProjetService.BesoinRequest b : r.besoins()) {
+            BigDecimal[] prix = projets.prixUsdEtSaisi(b);
+            String devise = "CDF".equals(b.devise()) ? "CDF" : "USD";
+            ProjetService.Article a = b.id() == null ? null : existants.get(b.id());
+            if (a != null) {
+                gardes.add(a.id());
+                jdbc.update("""
+                    update projet_articles set designation = ?, unite = ?, quantite_prevue = ?, prix_estime_usd = ?, nature = ?,
+                                               devise_prix = ?, prix_saisi = ?, ordre = ?
+                    where id = ?
+                    """, b.designation().trim(), vide(b.unite()), b.quantite(), prix[0], b.nature(), devise, prix[1], ordre++, a.id());
+            } else {
+                String parent = "ACHAT".equals(b.nature()) ? ComptesProjetService.PARENT_ACHAT : ComptesProjetService.PARENT_ACQUISITION;
+                CompteOHADA compte = comptesProjet.compteDuBesoin(parent, b.designation());
+                jdbc.update("""
+                    insert into projet_articles (projet_id, designation, unite, quantite_prevue, prix_estime_usd, nature, compte_parent,
+                                                 compte_id, ordre, devise_prix, prix_saisi)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, p.id(), b.designation().trim(), vide(b.unite()), b.quantite(), prix[0], b.nature(), parent, compte.getId(),
+                    ordre++, devise, prix[1]);
+            }
+        }
+        for (ProjetService.Article a : existants.values()) {
+            if (gardes.contains(a.id())) continue;
+            Integer mvts = jdbc.queryForObject("select count(*) from projet_mouvements where article_id = ?", Integer.class, a.id());
+            if (mvts != null && mvts > 0) {
+                throw new IllegalArgumentException("« " + a.designation() + " » a déjà des mouvements de stock : il ne peut pas être retiré.");
+            }
+            jdbc.update("delete from projet_articles where id = ?", a.id());
+        }
+
+        // Lignes du budget refaites d'après les besoins.
+        List<LigneBudgetRequest> lignes = new ArrayList<>();
+        for (ProjetService.Article a : projets.articles(p.id())) {
+            BigDecimal montant = a.quantitePrevue().multiply(a.prixEstimeUsd()).setScale(2, RoundingMode.HALF_UP);
+            if (montant.signum() > 0 && a.compteNumero() != null) {
+                lignes.add(new LigneBudgetRequest(a.compteNumero(), null, montant,
+                    a.designation() + " — " + a.quantitePrevue().stripTrailingZeros().toPlainString()
+                        + (a.unite() == null ? "" : " " + a.unite()) + " × " + a.prixEstimeUsd().toPlainString() + " USD", null));
+            }
+        }
+        if (lignes.isEmpty()) {
+            throw new IllegalArgumentException("Aucun besoin n'a de montant : renseignez les prix estimés.");
+        }
+        DureeBudget duree = DureeBudget.valueOf((String) budget.get("duree"));
+        BudgetRequest req = new BudgetRequest((String) budget.get("intitule"), ((Number) budget.get("exercice")).intValue(),
+            (String) budget.get("observation"), lignes, duree, ((Number) budget.get("periode")).intValue(), TypeBudget.SECONDAIRE);
+        String reference = budgets.mettreAJourDepuisProjet(version, req).reference();
+
+        ProjetService.Projet maj = projets.projet(p.id());
+        notifications.notifierRole(RoleType.LOGISTIQUE, TypeNotification.PROJET_A_BUDGETER, "Besoins du projet modifiés par le comptable",
+            maj.code() + " — " + maj.nom() + " : " + maj.nombreBesoins() + " besoin(s), "
+                + maj.prevuUsd().setScale(2, RoundingMode.HALF_UP).toPlainString() + " USD ; budget " + reference + " mis à jour.",
+            "/logistique/projets/" + p.id(), null);
+        return projets.consulter(p.id());
+    }
+
+    private static String vide(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 }
