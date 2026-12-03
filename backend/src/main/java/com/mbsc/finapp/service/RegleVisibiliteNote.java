@@ -21,6 +21,7 @@ import java.util.Set;
  *       voient que les notes qu'ils ont eux-memes creees : ils n'interviennent
  *       pas dans le circuit DFIN/DA/Caissier et n'ont pas a consulter les
  *       depenses des autres services ;</li>
+ *   <li>{@link #LOGISTIQUE} : la logistique « pure » voit ses notes et celles des projets (03/12/2026) ;</li>
  *   <li>{@link #CAISSIER} : le caissier « pur » (sans role DFIN/DA/DG/ADMIN)
  *       voit les notes deja validees par le DA ({@link #STATUTS_VISIBLES_CAISSIER}),
  *       quel qu'en soit le createur, plus ses propres notes a n'importe quel
@@ -38,6 +39,12 @@ enum RegleVisibiliteNote {
         "Vous ne voyez ici que les notes que vous avez créées vous-même. Les notes des autres "
         + "collaborateurs ne vous sont pas accessibles : si une note n'apparaît pas, c'est peut-être "
         + "que vous n'êtes pas autorisé à la consulter."),
+
+    /** Logistique (03/12/2026) : ses notes, et les notes des projets qu'elle gère (lignes sur un compte « Projet … »). */
+    LOGISTIQUE(true,
+        "Vous voyez les notes que vous avez créées et les notes des projets (achats sur un compte « Projet — … »), "
+        + "quel qu'en soit l'auteur. Les autres notes ne vous sont pas accessibles : si une note n'apparaît pas, c'est "
+        + "peut-être que vous n'êtes pas autorisé à la consulter."),
 
     CAISSIER(true,
         "Vous voyez vos propres notes, quel que soit leur état, ainsi que les notes déjà validées par "
@@ -95,7 +102,10 @@ enum RegleVisibiliteNote {
         boolean estLogistiqueSeul = autorites.contains("ROLE_LOGISTIQUE") && sansRoleDeLaChaine;
         boolean estCaissierSeul = estCaissier && !estDfinOuAdmin && !estDA && !estDG;
 
-        if (estDirecteurSeul || estRoleRestaurantSeul(autorites) || estLogistiqueSeul) {
+        if (estLogistiqueSeul) {
+            return LOGISTIQUE;
+        }
+        if (estDirecteurSeul || estRoleRestaurantSeul(autorites)) {
             return SES_NOTES;
         }
         if (estCaissierSeul) {
@@ -130,10 +140,18 @@ enum RegleVisibiliteNote {
     boolean voit(NoteFrais note, Long utilisateurId) {
         return switch (this) {
             case SES_NOTES -> estCreateur(note, utilisateurId);
+            case LOGISTIQUE -> estCreateur(note, utilisateurId) || noteDeProjet(note);
             case CAISSIER -> estCreateur(note, utilisateurId) || STATUTS_VISIBLES_CAISSIER.contains(note.getStatut());
             case DA -> note.getStatut() != StatutNote.BROUILLON && note.getStatut() != StatutNote.SOUMISE;
             case TOUTES -> true;
         };
+    }
+
+    /** Note d'un projet : au moins une ligne imputée sur un compte « Projet … ». */
+    static boolean noteDeProjet(NoteFrais note) {
+        return note.getLignes() != null && note.getLignes().stream()
+            .map(com.mbsc.finapp.domain.LigneNoteFrais::getCompteImputation)
+            .anyMatch(c -> c != null && com.mbsc.finapp.service.projet.ComptesProjetService.estCompteProjet(c.getLibelle()));
     }
 
     private static boolean estCreateur(NoteFrais note, Long utilisateurId) {

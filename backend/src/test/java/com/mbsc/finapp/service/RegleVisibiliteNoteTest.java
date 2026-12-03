@@ -187,8 +187,8 @@ class RegleVisibiliteNoteTest {
     // ---------------------------------------------------------------------
 
     @Test
-    void directeur_responsable_restaurant_et_logistique_seuls_ne_voient_que_leurs_notes() {
-        for (String role : List.of("DIRECTEUR", "RESP_RESTAURANT", "RESP_CUISINE", "RESP_BAR", "LOGISTIQUE")) {
+    void directeur_et_responsables_restaurant_seuls_ne_voient_que_leurs_notes() {
+        for (String role : List.of("DIRECTEUR", "RESP_RESTAURANT", "RESP_CUISINE", "RESP_BAR")) {
             RegleVisibiliteNote regle = RegleVisibiliteNote.pour(roles(role));
 
             assertThat(regle).as(role).isEqualTo(RegleVisibiliteNote.SES_NOTES);
@@ -196,6 +196,27 @@ class RegleVisibiliteNoteTest {
             assertThat(regle.voit(note(StatutNote.PAYEE, 8L), MOI)).as(role).isFalse();
             assertThat(regle.voit(note(StatutNote.PAYEE, null), MOI)).as(role).isFalse();
         }
+    }
+
+    /** 03/12/2026 : la logistique voit ses notes et celles des projets (ligne sur un compte « Projet — … »), de tout auteur. */
+    @Test
+    void la_logistique_voit_ses_notes_et_celles_des_projets() {
+        RegleVisibiliteNote regle = RegleVisibiliteNote.pour(roles("LOGISTIQUE"));
+        assertThat(regle).isEqualTo(RegleVisibiliteNote.LOGISTIQUE);
+        assertThat(regle.voit(note(StatutNote.BROUILLON, MOI), MOI)).isTrue();
+        assertThat(regle.voit(note(StatutNote.PAYEE, 8L), MOI)).isFalse();
+
+        NoteFrais projet = note(StatutNote.SOUMISE, 8L);
+        projet.addLigne(com.mbsc.finapp.domain.LigneNoteFrais.builder().montant(java.math.BigDecimal.TEN)
+            .compteImputation(com.mbsc.finapp.domain.CompteOHADA.builder().numero("65880101").libelle("Projet — Semoule 25kg").build())
+            .build());
+        assertThat(regle.voit(projet, MOI)).isTrue();
+
+        NoteFrais autre = note(StatutNote.SOUMISE, 8L);
+        autre.addLigne(com.mbsc.finapp.domain.LigneNoteFrais.builder().montant(java.math.BigDecimal.TEN)
+            .compteImputation(com.mbsc.finapp.domain.CompteOHADA.builder().numero("6055").libelle("Fournitures de bureau").build())
+            .build());
+        assertThat(regle.voit(autre, MOI)).isFalse();
     }
 
     @Test
