@@ -373,9 +373,37 @@ public class ProjetService {
         String auteur = nom(currentUser.requireUser());
         switch (r.type()) {
             case "AJUSTEMENT" -> {
+                // 03/12/2026 : un ajustement passe par le stock commun des projets, comme le retour. En plus : pris dans le
+                // stock commun (affectation) ; en moins : rendu au stock commun (retour). L'exécuté du projet suit.
                 if (q.signum() == 0) throw new IllegalArgumentException("Un ajustement porte sur une quantité non nulle.");
                 if (a.solde().add(q).signum() < 0) throw stockInsuffisant(a);
-                inserer(a.id(), date, "AJUSTEMENT", q, valeurDe(a, q), null, r.commentaire(), auteur);
+                if (a.compteId() == null) {
+                    throw new IllegalArgumentException("« " + a.designation() + " » n'a pas de compte « Projet — … » : il n'est pas "
+                        + "relié au stock des projets.");
+                }
+                Long communId = articleDuStockCommun(a);
+                verrouiller(communId);
+                Article commun = article(communId);
+                Projet p = projet(projetId);
+                String note = vide(r.commentaire());
+                if (q.signum() > 0) {
+                    if (commun.solde().compareTo(q) < 0) {
+                        throw new IllegalArgumentException("« " + a.designation() + " » : il ne reste que "
+                            + commun.solde().stripTrailingZeros().toPlainString() + " dans le stock commun des projets.");
+                    }
+                    BigDecimal valeur = valeurDe(commun, q);
+                    inserer(communId, date, "AFFECTATION_SORTIE", q.negate(), valeur.negate(), a.id(),
+                        "Ajustement : affecté au projet " + p.code() + " — " + p.nom(), auteur);
+                    inserer(a.id(), date, "AFFECTATION", q, valeur, communId,
+                        note == null ? "Ajustement : reçu du stock commun des projets" : note, auteur);
+                } else {
+                    BigDecimal rendu = q.negate();
+                    BigDecimal valeur = valeurDe(a, rendu);
+                    inserer(a.id(), date, "RETOUR_STOCK", q, valeur.negate(), communId,
+                        note == null ? "Ajustement : rendu au stock des projets" : note, auteur);
+                    inserer(communId, date, "RETOUR_STOCK_ENTREE", rendu, valeur, a.id(),
+                        "Ajustement : rendu par le projet " + p.code() + " — " + p.nom(), auteur);
+                }
             }
             case "SORTIE" -> {
                 if (a.estAcquisition()) {

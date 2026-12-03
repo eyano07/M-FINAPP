@@ -438,7 +438,8 @@ const totalValeur = computed(() => (detail.value?.articles || []).reduce((t, a) 
             Le bien quitte ce projet (chantier fermé, surplus) et revient dans le stock des projets : son exécuté diminue d'autant,
             et le logisticien pourra l'affecter à un autre projet.
           </v-alert>
-          <v-text-field v-model.number="mv.quantite" type="number" :label="mv.type === 'AJUSTEMENT' ? 'Quantité (+ ou −)' : 'Quantité *'" variant="outlined" density="comfortable" class="mb-3" />
+          <v-text-field v-model.number="mv.quantite" type="number" :label="mv.type === 'AJUSTEMENT' ? 'Quantité (+ ou −)' : 'Quantité *'" variant="outlined" density="comfortable" class="mb-3"
+            :hint="mv.type === 'AJUSTEMENT' ? 'En plus : pris dans le stock commun des projets ; en moins : rendu au stock commun.' : undefined" persistent-hint />
           <v-select v-if="mv.type === 'TRANSFERT'" v-model="mv.projetCibleId" :items="autresProjets" item-value="id" :item-title="(p: Projet) => `${p.code} — ${p.nom}`" label="Projet qui reçoit *" variant="outlined" density="comfortable" class="mb-3" />
           <v-textarea v-model="mv.commentaire" label="Commentaire" rows="2" variant="outlined" density="comfortable" />
         </v-card-text>
