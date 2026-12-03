@@ -34,6 +34,7 @@ import java.util.List;
 public class CaisseController {
 
     private final CaisseService service;
+    private final com.mbsc.finapp.service.VirementInterneService virements;
     private final RetourFondsService retourFonds;
     private final RapportCaisseService rapportCaisse;
 
@@ -41,6 +42,14 @@ public class CaisseController {
     @ResponseStatus(HttpStatus.CREATED)
     public TransactionCaisseResponse enregistrer(@Valid @RequestBody TransactionCaisseRequest req) {
         return service.enregistrer(req);
+    }
+
+    /** Virement interne banque -> caisse ou caisse -> banque, par le compte 585 (03/12/2026). */
+    @PostMapping("/virements")
+    @ResponseStatus(HttpStatus.CREATED)
+    public com.mbsc.finapp.service.VirementInterneService.VirementResponse virer(
+            @Valid @RequestBody com.mbsc.finapp.service.VirementInterneService.VirementRequest req) {
+        return virements.virer(req);
     }
 
     /**

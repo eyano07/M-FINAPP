@@ -283,6 +283,37 @@ async function charger() {
   await Promise.all([chargerNotes(), chargerRetours()])
 }
 
+// ── Virement interne banque <-> caisse (03/12/2026), par le compte 585 ──────
+const virement = reactive({ ouvert: false, sens: 'BANQUE_VERS_CAISSE' as 'BANQUE_VERS_CAISSE' | 'CAISSE_VERS_BANQUE',
+  etablissementId: null as number | null, montant: null as number | null, reference: '', libelle: '', envoi: false, erreur: '' })
+const banques = ref<{ id: number, nom: string, solde?: number, actif: boolean }[]>([])
+const succesVirement = ref('')
+async function ouvrirVirement() {
+  Object.assign(virement, { ouvert: true, sens: 'BANQUE_VERS_CAISSE', montant: null, reference: '', libelle: '', erreur: '' })
+  try {
+    banques.value = (await api<any[]>('/etablissements', { query: { type: 'BANQUE' } })).filter(b => b.actif)
+    if (banques.value.length === 1) virement.etablissementId = banques.value[0].id
+  } catch (e) {
+    virement.erreur = messageErreurApi(e, 'Banques introuvables.')
+  }
+}
+async function enregistrerVirement() {
+  virement.envoi = true
+  virement.erreur = ''
+  try {
+    const r = await api<any>('/caisse/virements', { method: 'POST', body: {
+      sens: virement.sens, etablissementId: virement.etablissementId, montant: Number(virement.montant),
+      reference: virement.reference.trim() || null, libelle: virement.libelle.trim() || null } })
+    virement.ouvert = false
+    succesVirement.value = `${r.libelleCaisse} : ${fmtUSD(r.montant)} — opérations ${r.transactionCaisse} et ${r.transactionBanque}. Le DFIN, le comptable et le DA sont prévenus.`
+    await charger()
+  } catch (e) {
+    virement.erreur = messageErreurApi(e, "Le virement n'a pas été enregistré.")
+  } finally {
+    virement.envoi = false
+  }
+}
+
 async function chargerNotes() {
   loadingNotes.value = true
   try {
@@ -682,11 +713,48 @@ const fmtTaux = computed(() =>
         >
           Vente
         </v-btn>
+        <v-btn v-if="auth.hasRole('CAISSIER')" variant="tonal" color="primary" prepend-icon="mdi-bank-transfer" rounded="lg" @click="ouvrirVirement">
+          Banque ↔ caisse
+        </v-btn>
         <v-btn color="primary" prepend-icon="mdi-cash-plus" rounded="lg" @click="ouvrirDialog">
           Encaissement
         </v-btn>
       </div>
     </div>
+    <v-alert v-if="succesVirement" type="success" variant="tonal" class="mb-4" closable @click:close="succesVirement = ''">{{ succesVirement }}</v-alert>
+
+    <!-- Virement interne banque <-> caisse (compte 585) -->
+    <v-dialog v-model="virement.ouvert" max-width="520">
+      <v-card rounded="xl">
+        <v-card-title class="pt-4">Virement entre la banque et la caisse</v-card-title>
+        <v-card-text>
+          <v-alert v-if="virement.erreur" type="error" variant="tonal" class="mb-3">{{ virement.erreur }}</v-alert>
+          <v-btn-toggle v-model="virement.sens" mandatory color="primary" variant="outlined" divided class="mb-4 w-100">
+            <v-btn value="BANQUE_VERS_CAISSE" class="flex-grow-1" prepend-icon="mdi-bank-transfer-in">Banque → caisse</v-btn>
+            <v-btn value="CAISSE_VERS_BANQUE" class="flex-grow-1" prepend-icon="mdi-bank-transfer-out">Caisse → banque</v-btn>
+          </v-btn-toggle>
+          <v-select v-model="virement.etablissementId" :items="banques" item-value="id" item-title="nom" label="Banque *"
+            variant="outlined" density="comfortable" class="mb-3" />
+          <v-text-field v-model.number="virement.montant" type="number" min="0" step="0.01" label="Montant *" suffix="USD"
+            variant="outlined" density="comfortable" class="mb-3" />
+          <v-text-field v-model="virement.reference" :label="virement.sens === 'BANQUE_VERS_CAISSE' ? 'N° du chèque' : 'N° du bordereau de versement'"
+            variant="outlined" density="comfortable" class="mb-3" />
+          <v-text-field v-model="virement.libelle" label="Précision (facultatif)" variant="outlined" density="comfortable" />
+          <p class="text-caption text-medium-emphasis mt-2 mb-0">
+            Deux opérations sont enregistrées par le compte 585 « Virements de fonds », qui se solde :
+            <template v-if="virement.sens === 'BANQUE_VERS_CAISSE'">retrait à la banque (D 585 / C banque), puis entrée en caisse (D 571 / C 585).</template>
+            <template v-else>sortie de caisse (D 585 / C 571), puis versement à la banque (D banque / C 585).</template>
+            Le DFIN, le comptable et le DA sont prévenus.
+          </p>
+        </v-card-text>
+        <v-card-actions class="px-6 pb-4">
+          <v-spacer />
+          <v-btn variant="text" @click="virement.ouvert = false">Annuler</v-btn>
+          <v-btn color="primary" variant="flat" :loading="virement.envoi"
+            :disabled="!virement.etablissementId || !(Number(virement.montant) > 0)" @click="enregistrerVirement">Enregistrer</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <v-alert v-if="erreur" type="error" variant="tonal" class="mb-4" closable @click:close="erreur = ''">
       {{ erreur }}

@@ -261,6 +261,7 @@ public final class AuditLibelles {
         r("PUT", "/budgets/projets/{}/besoins", "Besoins du projet n° {0} modifiés par le comptable");
         r("DELETE", "/logistique/projets/{}/affectations/{}", "Affectation annulée (projet n° {0}, mouvement n° {1})");
         r("PUT", "/logistique/projets/{}/affectations/{}", "Affectation ajustée (projet n° {0}, mouvement n° {1})");
+        r("POST", "/caisse/virements", "Virement interne banque / caisse");
         r("POST", "/budgets/projets/{}/retourner", "Projet n° {0} retourné à la logistique");
         r("POST", "/budgets/projets/{}/budget", "Création du budget du projet n° {0}");
         r("POST", "/transport/vehicules", "Création d'un véhicule");
