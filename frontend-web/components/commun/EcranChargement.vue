@@ -44,10 +44,10 @@ onBeforeUnmount(() => { if (attente) clearTimeout(attente) })
   <div v-if="visible" class="mf-chargement mf-chargement--suite" :class="{ 'mf-chargement--sortie': sortie }" role="status" aria-label="Chargement de M-FINAPP">
     <svg class="mf-chargement__logo" viewBox="0 0 120 120" aria-hidden="true">
       <rect class="mf-chargement__fond" width="120" height="120" rx="28" fill="#0B2545" />
-      <path class="mf-chargement__trait mf-chargement__trait--1" d="M28 90 V36 L60 66" stroke="#FFFFFF" stroke-width="13" />
-      <path class="mf-chargement__trait mf-chargement__trait--2" d="M92 58 V90" stroke="#FFFFFF" stroke-width="13" />
-      <path class="mf-chargement__trait mf-chargement__trait--3" d="M60 66 L94 32" stroke="#10B981" stroke-width="13" />
-      <path class="mf-chargement__trait mf-chargement__trait--4" d="M76 30 H96 V50" stroke="#10B981" stroke-width="10" />
+      <path class="mf-chargement__trait mf-chargement__trait--gauche" d="M28 90 V36 L60 66" stroke="#FFFFFF" stroke-width="13" />
+      <path class="mf-chargement__trait mf-chargement__trait--jambe" d="M92 90 V36" stroke="#FFFFFF" stroke-width="13" />
+      <path class="mf-chargement__trait mf-chargement__trait--diagonale" d="M60 66 L94 32" stroke="#10B981" stroke-width="13" />
+      <path class="mf-chargement__trait mf-chargement__trait--pointe" d="M76 30 H96 V50" stroke="#10B981" stroke-width="10" />
     </svg>
     <div class="mf-chargement__nom"><b>M-FINAPP</b></div>
     <div class="mf-chargement__barre" />
