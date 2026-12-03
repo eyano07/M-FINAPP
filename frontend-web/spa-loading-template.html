@@ -1,8 +1,9 @@
-<!-- Écran affiché pendant le téléchargement de l'application (avant Vue) ; voir components/commun/EcranChargement.vue. -->
-<style>
+<!-- Écran de chargement unique (03/12/2026) : affiché dès l'ouverture, sorti de #__nuxt pour survivre au montage de Vue,
+     puis retiré en fondu par plugins/ecran-chargement.client.ts quand la première page a reçu ses données. -->
+<style id="mf-chargement-style">
 /* Écran de chargement (03/12/2026) : logo M-FINAPP qui se dessine puis respire, barre de progression fluide.
    Partagé par le gabarit d'avant démarrage (spa-loading-template.html, copie en ligne) et le composant
-   CommunEcranChargement : la page ne « saute » pas quand Vue prend le relais. */
+   un seul élément du début à la fin (plugins/ecran-chargement.client.ts le retire). */
 .mf-chargement {
   position: fixed; inset: 0; z-index: 99999;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -50,12 +51,6 @@ html[data-theme='dark'] .mf-chargement__nom span, .mf-chargement--nuit .mf-charg
   .mf-chargement__trait--pointe { transform: none; opacity: 1; }
   .mf-chargement__barre::after { animation-duration: 3s; }
 }
-/* Suite de l'écran d'avant démarrage (Vue a pris le relais) : le logo est déjà dessiné, on ne rejoue pas l'entrée. */
-.mf-chargement--suite .mf-chargement__fond, .mf-chargement--suite .mf-chargement__nom, .mf-chargement--suite .mf-chargement__barre { animation: none; opacity: 1; }
-.mf-chargement--suite .mf-chargement__trait { animation: none; stroke-dashoffset: 0; }
-.mf-chargement--suite .mf-chargement__trait--jambe { stroke-dasharray: 32 200; }
-.mf-chargement--suite .mf-chargement__trait--pointe { transform: none; opacity: 1; }
-.mf-chargement--suite .mf-chargement__logo { animation-delay: 0s; }
 
 </style>
 <script>
@@ -66,7 +61,7 @@ html[data-theme='dark'] .mf-chargement__nom span, .mf-chargement--nuit .mf-charg
     }
   } catch (e) {}
 </script>
-<div class="mf-chargement" role="status" aria-label="Chargement de M-FINAPP">
+<div id="mf-chargement" class="mf-chargement" role="status" aria-label="Chargement de M-FINAPP">
     <svg class="mf-chargement__logo" viewBox="0 0 120 120" aria-hidden="true">
       <rect class="mf-chargement__fond" width="120" height="120" rx="28" fill="#0B2545"/>
       <path class="mf-chargement__trait mf-chargement__trait--gauche" d="M28 90 V36 L60 66" stroke="#FFFFFF" stroke-width="13"/>
@@ -77,3 +72,12 @@ html[data-theme='dark'] .mf-chargement__nom span, .mf-chargement--nuit .mf-charg
     <div class="mf-chargement__nom"><b>M-FINAPP</b></div>
     <div class="mf-chargement__barre"></div>
 </div>
+<script>
+  // Hors de #__nuxt : Vue remplace le contenu de #__nuxt au montage, l'écran (et son animation) continue sans coupure.
+  (function () {
+    var e = document.getElementById('mf-chargement');
+    var s = document.getElementById('mf-chargement-style');
+    if (s) document.head.appendChild(s);
+    if (e) document.body.appendChild(e);
+  })();
+</script>

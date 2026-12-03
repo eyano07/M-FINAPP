@@ -1,6 +1,6 @@
 /* Écran de chargement (03/12/2026) : logo M-FINAPP qui se dessine puis respire, barre de progression fluide.
    Partagé par le gabarit d'avant démarrage (spa-loading-template.html, copie en ligne) et le composant
-   CommunEcranChargement : la page ne « saute » pas quand Vue prend le relais. */
+   un seul élément du début à la fin (plugins/ecran-chargement.client.ts le retire). */
 .mf-chargement {
   position: fixed; inset: 0; z-index: 99999;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -48,9 +48,3 @@ html[data-theme='dark'] .mf-chargement__nom span, .mf-chargement--nuit .mf-charg
   .mf-chargement__trait--pointe { transform: none; opacity: 1; }
   .mf-chargement__barre::after { animation-duration: 3s; }
 }
-/* Suite de l'écran d'avant démarrage (Vue a pris le relais) : le logo est déjà dessiné, on ne rejoue pas l'entrée. */
-.mf-chargement--suite .mf-chargement__fond, .mf-chargement--suite .mf-chargement__nom, .mf-chargement--suite .mf-chargement__barre { animation: none; opacity: 1; }
-.mf-chargement--suite .mf-chargement__trait { animation: none; stroke-dashoffset: 0; }
-.mf-chargement--suite .mf-chargement__trait--jambe { stroke-dasharray: 32 200; }
-.mf-chargement--suite .mf-chargement__trait--pointe { transform: none; opacity: 1; }
-.mf-chargement--suite .mf-chargement__logo { animation-delay: 0s; }
