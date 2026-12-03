@@ -24,6 +24,8 @@ interface LigneNoteFrais {
   description?: string | null
   achatMarchandise?: boolean
   quantiteMarchandise?: number | null
+  /** Quantité achetée sur un compte « Projet — … » ; le montant de la ligne en est le total. */
+  quantiteProjet?: number | null
   articleCode?: string | null
   articleLibelle?: string | null
   entrepotNom?: string | null
@@ -606,6 +608,10 @@ function fmtMontant(v: number) {
   return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(v)
 }
 
+function fmtQuantite(v: number) {
+  return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(Number(v))
+}
+
 function fmtTaille(o?: number | null) {
   if (!o) return ''
   if (o < 1024) return `${o} o`
@@ -1001,7 +1007,11 @@ const peutGererPieces = computed(() => !surCopie.value &&
                 <span v-if="editionComptes" class="text-caption text-medium-emphasis ml-1">· fixé par l'article</span>
               </div>
               <p v-if="l.description" class="nd-ligne__desc">{{ l.description }}</p>
-              <div v-if="l.achatMarchandise || l.soumisTva || l.fraisApproche" class="nd-ligne__badges">
+              <div v-if="l.achatMarchandise || l.soumisTva || l.fraisApproche || l.quantiteProjet" class="nd-ligne__badges">
+                <v-chip v-if="l.quantiteProjet && !l.achatMarchandise" size="x-small" variant="tonal" color="teal"
+                  prepend-icon="mdi-package-variant-closed">
+                  Quantité : {{ fmtQuantite(l.quantiteProjet) }} × {{ fmtMontant(Number(l.montant) / Number(l.quantiteProjet)) }} {{ note.devise || 'CDF' }}
+                </v-chip>
                 <v-chip v-if="l.fraisApproche" size="x-small" variant="tonal" color="teal" prepend-icon="mdi-truck-outline">
                   Frais d'approche · incorporés au coût des marchandises de la note
                 </v-chip>

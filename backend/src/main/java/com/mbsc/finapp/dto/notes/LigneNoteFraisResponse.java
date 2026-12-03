@@ -20,6 +20,8 @@ public record LigneNoteFraisResponse(
     String description,
     boolean achatMarchandise,
     BigDecimal quantiteMarchandise,
+    /** Quantité achetée sur un compte « Projet — … » (V169) ; le montant de la ligne en est le total. */
+    BigDecimal quantiteProjet,
     Long articleId,
     String articleCode,
     String articleLibelle,
@@ -49,6 +51,7 @@ public record LigneNoteFraisResponse(
             l.getDescription(),
             l.isAchatMarchandise(),
             l.getQuantiteMarchandise(),
+            l.getQuantiteProjet(),
             article == null ? null : article.getId(),
             article == null ? null : article.getCode(),
             article == null ? null : article.getLibelle(),

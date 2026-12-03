@@ -73,6 +73,9 @@ public class ControleBudgetaireService {
     private final ConversionDeviseService conversion;
     private final ModuleConfigService modules;
     private final ServiceBudgetaireRepository serviceRepository;
+    /** Exécution des budgets de projet par le stock des projets (V169) ; absente dans les tests unitaires. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.mbsc.finapp.service.projet.ExecutionStockProjet stockProjets;
 
     /** Une depense a controler : compte (null = compte de repli 6588) et montant HT dans la devise de la note. */
     record Depense(String compteNumero, BigDecimal montant) {
@@ -319,6 +322,12 @@ public class ControleBudgetaireService {
             Budget budget = budgetOpt.get();
             env = new BudgetControle(budget, suivi.repartirSurLignes(budget, suivi.mouvementsDetailles(exercice),
                 suivi.engagementsDeLExercice(exercice, noteId, avertissements)));
+            // Budget d'un projet : la note contrôlée, une fois payée, est déjà dans l'exécution par le stock des projets
+            // (engagée dans le stock commun, réalisée une fois affectée). Comme pour ses engagements ci-dessus, elle ne
+            // doit pas se gêner elle-même : sa part est retirée avant de la comparer au disponible.
+            if (noteId != null && budget.estSecondaire() && stockProjets != null) {
+                env.dejaDansLeStock.putAll(stockProjets.achatsDeLaNote(noteId));
+            }
         } else if (secondaire == null && !horsBudget) {
             budgetsEnAttente(exercice, mois).ifPresent(avertissements::add);
         }
@@ -373,6 +382,8 @@ public class ControleBudgetaireService {
         final ImputationBudgetaire imputation;
         final Map<Enveloppe, LigneBudget> lignes = new HashMap<>();
         final Map<String, List<LigneBudget>> parCompte = new HashMap<>();
+        /** Part de la note contrôlée dans l'exécution par le stock des projets, par compte (USD), à retirer. */
+        final Map<String, BigDecimal> dejaDansLeStock = new HashMap<>();
 
         BudgetControle(Budget budget, SuiviBudgetaireService.ExecutionLignes exec) {
             this.budget = budget;
@@ -442,6 +453,19 @@ public class ControleBudgetaireService {
             engageLigne = MoteurBudgetaire.total(env.exec.engage().get(consolidee));
             avertissements.add("Aucun service choisi : le compte " + consolidee + " n'est budgété que par service, la dépense est "
                 + "contrôlée sur le budget consolidé sans être suivie sur le budget d'un service.");
+        }
+        // Part de la note elle-même dans l'exécution par le stock (compte de projet) : retirée de l'engagé, puis du réalisé,
+        // sans jamais descendre sous zéro (une partie du bien a pu être affectée à un autre projet).
+        BigDecimal part = env.dejaDansLeStock.getOrDefault(compteLigne, BigDecimal.ZERO);
+        if (part.signum() > 0) {
+            BigDecimal surEngage = part.min(engageLigne.max(BigDecimal.ZERO));
+            engageLigne = engageLigne.subtract(surEngage);
+            BigDecimal surRealise = part.subtract(surEngage).min(MoteurBudgetaire.cumul(realise, mois).max(BigDecimal.ZERO));
+            if (surRealise.signum() > 0) {
+                realise = realise.clone();
+                realise[mois - 1] = realise[mois - 1].subtract(surRealise);
+            }
+            env.dejaDansLeStock.put(compteLigne, part.subtract(surEngage).subtract(surRealise));
         }
         BigDecimal engage = engageLigne.add(dejaConsomme.getOrDefault(cle, BigDecimal.ZERO));
         MoteurBudgetaire.Disponibilite dispo = MoteurBudgetaire.disponibilite(prevu, realise, engage, mois);
