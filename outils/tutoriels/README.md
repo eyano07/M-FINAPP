@@ -3,7 +3,8 @@
 Génère les tutoriels illustrés de M-FINAPP : captures d'écran de l'application, annotées
 d'encadrés rouges numérotés et de flèches, assemblées en PDF avec une page de titre, un
 sommaire, une section par fonctionnalité, une page « circuit » et une annexe de ce qui n'a
-pas pu être capturé. Les PDF produits sont dans `docs/tutoriels/`.
+pas pu être capturé. Les PDF produits sont dans `frontend-web/public/tutoriels/` : l'application les sert, et la page Aide
+propose de les télécharger (liste `TUTORIELS` de `frontend-web/pages/aide.vue`).
 
 | Rôle | Contenu | PDF |
 |---|---|---|
@@ -32,7 +33,7 @@ L'application doit tourner (par défaut sur `http://localhost`, sinon `MBSC_URL=
 MBSC_MDP='…' ./.venv/bin/python capturer.py contenu_da da_rk
 # 2. Annotations (encadrés, pastilles, flèches, recadrage)
 ./.venv/bin/python annoter.py contenu_da
-# 3. PDF dans docs/tutoriels/
+# 3. PDF dans frontend-web/public/tutoriels/
 ./.venv/bin/python construire.py contenu_da
 ```
 

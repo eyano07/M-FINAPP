@@ -1,7 +1,8 @@
 """Assemble un tutoriel (HTML) à partir de son module de contenu et des captures annotées, puis l'imprime en PDF.
 
 Usage : python construire.py <module_contenu> [chemin_pdf]
-Par défaut le PDF va dans docs/tutoriels/<META['fichier']> à la racine du dépôt.
+Par défaut le PDF va dans frontend-web/public/tutoriels/<META['fichier']> : l'application le sert, et la page Aide
+propose de le télécharger.
 
 Le module de contenu définit :
   META        titre, sous-titre de couverture, compte utilisé, nom du fichier PDF
@@ -122,7 +123,7 @@ def html_tutoriel(c, dossier_ann):
 def main():
     module = sys.argv[1]
     c = importlib.import_module(module)
-    sortie = sys.argv[2] if len(sys.argv) > 2 else os.path.join(RACINE, 'docs', 'tutoriels', c.META['fichier'])
+    sortie = sys.argv[2] if len(sys.argv) > 2 else os.path.join(RACINE, 'frontend-web', 'public', 'tutoriels', c.META['fichier'])
     os.makedirs(os.path.dirname(sortie), exist_ok=True)
     html = os.path.join(ICI, module + '.html')
     open(html, 'w').write(html_tutoriel(c, os.path.join(ICI, 'annotees', module)))

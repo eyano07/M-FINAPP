@@ -13,6 +13,21 @@ const mesFiches = computed(() => FICHES_AIDE.filter(f => auth.hasRole(f.role)))
 // L'administrateur, qui crée les comptes, peut lire l'aide de chaque rôle pour accompagner les utilisateurs.
 const autresFiches = computed(() => auth.hasRole('ADMIN') ? FICHES_AIDE.filter(f => !auth.hasRole(f.role)) : [])
 const voirAutres = ref(false)
+
+/**
+ * Tutoriels PDF illustrés (09/12/2026), servis depuis public/tutoriels/ et produits par outils/tutoriels/ (voir le
+ * README). Chaque compte voit ceux de ses rôles ; l'administrateur et le DG les voient tous. Ajouter ici un tutoriel
+ * quand un nouveau rôle en reçoit un.
+ */
+const TUTORIELS = [
+  { roles: ['LOGISTIQUE', 'GEST_PATRIMOINE'], titre: 'Logistique et patrimoine', fichier: 'Tutoriel_Logistique_M-FINAPP.pdf' },
+  { roles: ['DA'], titre: 'Directeur administratif (DA)', fichier: 'Tutoriel_DA_M-FINAPP.pdf' },
+  { roles: ['DFIN'], titre: 'Directeur financier (DFIN)', fichier: 'Tutoriel_DFIN_M-FINAPP.pdf' },
+  { roles: ['COMPTABLE'], titre: 'Comptable', fichier: 'Tutoriel_Comptable_M-FINAPP.pdf' },
+]
+const mesTutoriels = computed(() => auth.hasAnyRole(['ADMIN', 'DG'])
+  ? TUTORIELS
+  : TUTORIELS.filter(t => t.roles.some(r => auth.hasRole(r))))
 const recherche = ref('')
 
 function correspond(texte: string) {
@@ -43,6 +58,24 @@ function filtrer<T extends { titre: string; texte: string }>(liste: T[]) {
         clearable
       />
     </header>
+
+    <section v-if="mesTutoriels.length" class="aide__fiche aide__tutoriels">
+      <div class="aide__fiche-entete">
+        <span class="aide__icone"><v-icon icon="mdi-file-pdf-box" size="24" /></span>
+        <div>
+          <p class="aide__role">Tutoriels illustrés (PDF)</p>
+          <p class="aide__resume">Le guide pas à pas de vos écrans, avec captures annotées. À lire à l'écran ou à imprimer.</p>
+        </div>
+      </div>
+      <div class="aide__tutoriels-liste">
+        <div v-for="t in mesTutoriels" :key="t.fichier" class="aide__tutoriel">
+          <v-icon icon="mdi-file-document-outline" size="20" />
+          <span class="aide__tutoriel-titre">{{ t.titre }}</span>
+          <v-btn :href="`/tutoriels/${t.fichier}`" target="_blank" rel="noopener" variant="text" size="small" prepend-icon="mdi-eye-outline">Ouvrir</v-btn>
+          <v-btn :href="`/tutoriels/${t.fichier}`" :download="t.fichier" color="primary" variant="tonal" size="small" prepend-icon="mdi-download">Télécharger</v-btn>
+        </div>
+      </div>
+    </section>
 
     <section v-for="f in mesFiches" :key="f.role" class="aide__fiche">
       <div class="aide__fiche-entete">
@@ -121,6 +154,9 @@ function filtrer<T extends { titre: string; texte: string }>(liste: T[]) {
 .aide__sous-titre { margin: 2px 0 0; color: var(--ink-soft); }
 .aide__recherche { flex: 1 1 260px; max-width: 360px; }
 .aide__fiche { background: var(--surface); border: 1px solid var(--hairline); border-radius: 18px; padding: 18px; }
+.aide__tutoriels-liste { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.aide__tutoriel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border-radius: 12px; background: var(--surface-2, transparent); }
+.aide__tutoriel-titre { flex: 1 1 180px; font-weight: 600; }
 .aide__fiche-entete { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; }
 .aide__icone {
   flex: 0 0 auto; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center;
