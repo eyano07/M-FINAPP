@@ -103,6 +103,11 @@ public class ParametresEntreprise {
     @Builder.Default
     private boolean panneauInppVisible = true;
 
+    /** Panneau ONEM (V180). */
+    @Column(name = "panneau_onem_visible", nullable = false)
+    @Builder.Default
+    private boolean panneauOnemVisible = true;
+
     /**
      * Mode « Fiscalité fixe » (V178) : les montants dus à l'État (IPR, INSS, INPP) ne sont plus calculés depuis les
      * bulletins, mais fixés par l'administrateur, chaque mois à partir de {@link #fiscaliteFixeDebut} (premier jour du
@@ -126,6 +131,10 @@ public class ParametresEntreprise {
     @Column(name = "montant_fixe_inpp", nullable = false, precision = 18, scale = 2)
     @Builder.Default
     private java.math.BigDecimal montantFixeInpp = java.math.BigDecimal.ZERO;
+
+    @Column(name = "montant_fixe_onem", nullable = false, precision = 18, scale = 2)
+    @Builder.Default
+    private java.math.BigDecimal montantFixeOnem = java.math.BigDecimal.ZERO;
 
     /**
      * Renseignements de la liasse OHADA (page de garde, fiches R1 à R3), en JSON

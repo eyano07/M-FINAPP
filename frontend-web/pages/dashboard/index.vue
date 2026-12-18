@@ -52,18 +52,18 @@ const tvaCollectee = ref(0)
 const tvaRecuperable = ref(0)
 const tvaNette = ref(0)
 
-// Impôts et cotisations sur salaires à payer à l'État (IPR, INSS/CNSS, INPP) : calculés par le serveur depuis les
+// Impôts et cotisations sur salaires à payer à l'État (IPR, INSS/CNSS, INPP, ONEM) : calculés par le serveur depuis les
 // bulletins de paie validés et les notes de versement (CotisationsEtatService). L'administrateur affiche ou masque
 // chaque panneau ; le serveur ne renvoie que les panneaux affichés.
 interface PeriodeCotisation { mois: number, annee: number, montant: number, reste: number,
   statut: 'PAYE' | 'EN_PAIEMENT' | 'A_PAYER' | 'NEANT', echeance: string, enRetard: boolean, noteId: number | null,
   noteReference: string | null }
-interface PanneauCotisation { code: 'IPR' | 'CNSS' | 'INPP', titre: string, organisme: string, resteAPayer: number,
+interface PanneauCotisation { code: 'IPR' | 'CNSS' | 'INPP' | 'ONEM', titre: string, organisme: string, resteAPayer: number,
   montantEnRetard: number, moisEnRetard: number, dernierePeriode: PeriodeCotisation | null, impayes: PeriodeCotisation[],
   montantFixe: boolean, montantMensuel: number | null }
 const ROLES_COTISATIONS = ['DFIN', 'DA', 'COMPTABLE', 'ADMIN', 'DG', 'RESP_DRH']
 const cotisations = ref<PanneauCotisation[]>([])
-const ICONES_COTISATION: Record<string, string> = { IPR: 'mdi-bank-outline', CNSS: 'mdi-shield-account-outline', INPP: 'mdi-school-outline' }
+const ICONES_COTISATION: Record<string, string> = { IPR: 'mdi-bank-outline', CNSS: 'mdi-shield-account-outline', INPP: 'mdi-school-outline', ONEM: 'mdi-briefcase-account-outline' }
 const STATUTS_COTISATION: Record<PeriodeCotisation['statut'], string> = {
   PAYE: 'payé', EN_PAIEMENT: 'note en circuit', A_PAYER: 'à payer', NEANT: 'rien à payer' }
 const MOIS_LONGS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']

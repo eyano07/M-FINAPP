@@ -71,8 +71,8 @@ public final class AuditLibelles {
         r("POST", "/admin/taux-change", "Enregistrement d'un taux de change");
         r("POST", "/admin/taux-tva", "Enregistrement d'un taux de TVA");
         r("PUT", "/admin/taux-tva/assujettissement", "Modification de l'assujettissement à la TVA");
-        r("PUT", "/admin/panneaux-cotisations", "Affichage des panneaux IPR, INSS et INPP du tableau de bord");
-        r("PUT", "/admin/fiscalite-fixe", "Modification de la fiscalité fixe (montants mensuels IPR, INSS et INPP)");
+        r("PUT", "/admin/panneaux-cotisations", "Affichage des panneaux IPR, INSS, INPP et ONEM du tableau de bord");
+        r("PUT", "/admin/fiscalite-fixe", "Modification de la fiscalité fixe (montants mensuels IPR, INSS, INPP et ONEM)");
         r("POST", "/tableau-de-bord/cotisations-etat/{}/{}/{}/note", "Création de la note de versement {0} de {2}/{1} (fiscalité fixe)");
         r("POST", "/admin/users", "Création d'un utilisateur");
         r("PUT", "/admin/users/{}", "Modification d'un utilisateur");

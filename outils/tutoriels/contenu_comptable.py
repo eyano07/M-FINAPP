@@ -38,7 +38,7 @@ SECTIONS = [
     'id': 'reperes', 'titre': 'Se repérer : le tableau de bord du comptable',
     'but': "Le comptable tient la comptabilité SYSCOHADA et émet les notes de décaissement. Son tableau de bord résume la trésorerie, "
            "les notes dans le circuit, le résultat net, le solde de TVA, l'exécution du budget et les impôts et cotisations "
-           "sur salaires à payer à l'État.",
+           "sur salaires à payer à l'État (IPR, INSS, INPP et ONEM).",
     'figures': [
       {'id': 'f01', 'img': 'c01_tableau_bord', 'legende': 'Tableau de bord',
        'marques': [(1, menu(234), 'd', 50), (2, menu(357), 'd', 50), (3, menu(475), 'd', 50), (4, ('Nouvelle note',), 'g', 40),

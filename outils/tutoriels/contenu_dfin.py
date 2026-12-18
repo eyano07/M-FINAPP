@@ -42,7 +42,7 @@ SECTIONS = [
   {
     'id': 'reperes', 'titre': 'Se repérer : le tableau de bord du DFIN',
     'but': "Le tableau de bord résume la trésorerie, les notes qui attendent votre vérification, le résultat net, le solde de TVA, "
-           "l'exécution du budget et les impôts et cotisations sur salaires à payer à l'État. Le DFIN dispose en plus de la rubrique Comptabilité complète et d'un sélecteur d'exercice dans la barre du haut.",
+           "l'exécution du budget et les impôts et cotisations sur salaires à payer à l'État (IPR, INSS, INPP et ONEM). Le DFIN dispose en plus de la rubrique Comptabilité complète et d'un sélecteur d'exercice dans la barre du haut.",
     'figures': [
       {'id': 'f01', 'img': 'x01_tableau_bord', 'legende': 'Tableau de bord',
        'marques': [(1, menu(234), 'd', 50), (2, menu(316), 'd', 50), (3, menu(357), 'd', 50), (4, menu(475), 'd', 50),

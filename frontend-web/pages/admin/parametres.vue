@@ -93,15 +93,16 @@ async function charger() {
 }
 onMounted(charger)
 
-// ── Panneaux du tableau de bord : IPR, INSS (CNSS), INPP à payer à l'État ──
+// ── Panneaux du tableau de bord : IPR, INSS (CNSS), INPP, ONEM à payer à l'État ──
 // Chaque bascule est enregistrée aussitôt (PUT /admin/panneaux-cotisations), indépendamment du formulaire ci-dessus.
-type CleePanneau = 'ipr' | 'inss' | 'inpp'
+type CleePanneau = 'ipr' | 'inss' | 'inpp' | 'onem'
 const PANNEAUX_COTISATIONS: { cle: CleePanneau, titre: string, detail: string }[] = [
   { cle: 'ipr', titre: 'IPR', detail: "Impôt professionnel sur les rémunérations, versé à la DGI" },
   { cle: 'inss', titre: 'INSS (CNSS)', detail: 'Cotisations sociales, parts salariale et patronale' },
   { cle: 'inpp', titre: 'INPP', detail: 'Cotisation patronale de formation professionnelle' },
+  { cle: 'onem', titre: 'ONEM', detail: "Cotisation patronale à l'Office national de l'emploi" },
 ]
-const panneaux = reactive<Record<CleePanneau, boolean>>({ ipr: true, inss: true, inpp: true })
+const panneaux = reactive<Record<CleePanneau, boolean>>({ ipr: true, inss: true, inpp: true, onem: true })
 const panneauxCharges = ref(false)
 const panneauEnCours = ref<CleePanneau | null>(null)
 // Faux : le module DRH › Paie est désactivé, le tableau de bord n'affiche aucun de ces panneaux.
@@ -111,6 +112,7 @@ function appliquerPanneaux(r: ReglagePanneaux) {
   panneaux.ipr = r.ipr
   panneaux.inss = r.inss
   panneaux.inpp = r.inpp
+  panneaux.onem = r.onem ?? true
   modulePaieActif.value = r.modulePaieActif
 }
 async function chargerPanneaux() {
@@ -123,17 +125,17 @@ async function chargerPanneaux() {
 }
 onMounted(chargerPanneaux)
 
-// ── Fiscalité fixe : montants mensuels IPR, INSS, INPP fixés par l'administrateur ──
+// ── Fiscalité fixe : montants mensuels IPR, INSS, INPP, ONEM fixés par l'administrateur ──
 // Activée, les montants dus à l'État ne sont plus calculés depuis les bulletins de paie : chaque mois, à partir du
 // mois choisi, vaut le montant fixe de chaque institution (PUT /admin/fiscalite-fixe).
-interface FiscaliteFixe { actif: boolean, debutMois: number | null, debutAnnee: number | null, ipr: number | string, inss: number | string, inpp: number | string }
+interface FiscaliteFixe { actif: boolean, debutMois: number | null, debutAnnee: number | null, ipr: number | string, inss: number | string, inpp: number | string, onem: number | string }
 const MOIS_FISCALITE = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
   .map((title, i) => ({ title, value: i + 1 }))
 const ANNEES_FISCALITE = Array.from({ length: 12 }, (_, i) => new Date().getFullYear() - 10 + i)
-const MONTANTS_FISCALITE: { cle: 'ipr' | 'inss' | 'inpp', titre: string }[] = [
-  { cle: 'ipr', titre: 'IPR (DGI)' }, { cle: 'inss', titre: 'INSS (CNSS)' }, { cle: 'inpp', titre: 'INPP' },
+const MONTANTS_FISCALITE: { cle: 'ipr' | 'inss' | 'inpp' | 'onem', titre: string }[] = [
+  { cle: 'ipr', titre: 'IPR (DGI)' }, { cle: 'inss', titre: 'INSS (CNSS)' }, { cle: 'inpp', titre: 'INPP' }, { cle: 'onem', titre: 'ONEM' },
 ]
-const fiscalite = reactive<FiscaliteFixe>({ actif: false, debutMois: null, debutAnnee: null, ipr: 0, inss: 0, inpp: 0 })
+const fiscalite = reactive<FiscaliteFixe>({ actif: false, debutMois: null, debutAnnee: null, ipr: 0, inss: 0, inpp: 0, onem: 0 })
 const fiscaliteChargee = ref(false)
 const fiscaliteEnCours = ref(false)
 async function chargerFiscalite() {
@@ -161,7 +163,7 @@ async function enregistrerFiscalite() {
   try {
     Object.assign(fiscalite, await api<FiscaliteFixe>('/admin/fiscalite-fixe', {
       method: 'PUT',
-      body: { ...fiscalite, ipr: Number(fiscalite.ipr) || 0, inss: Number(fiscalite.inss) || 0, inpp: Number(fiscalite.inpp) || 0 },
+      body: { ...fiscalite, ipr: Number(fiscalite.ipr) || 0, inss: Number(fiscalite.inss) || 0, inpp: Number(fiscalite.inpp) || 0, onem: Number(fiscalite.onem) || 0 },
     }))
     succes.value = fiscalite.actif
       ? 'Fiscalité fixe enregistrée : les panneaux du tableau de bord utilisent désormais vos montants mensuels.'
@@ -503,7 +505,7 @@ async function onLogoChoisi(e: Event) {
             @update:model-value="basculerFiscalite">
             <template #label>
               <span class="param-panneau"><strong>Mode fiscalité fixe</strong>
-                <span>L'IPR, l'INSS et l'INPP ne sont plus calculés : vous fixez le montant à payer chaque mois.</span></span>
+                <span>L'IPR, l'INSS, l'INPP et l'ONEM ne sont plus calculés : vous fixez le montant à payer chaque mois.</span></span>
             </template>
           </v-switch>
           <template v-if="fiscalite.actif">
@@ -526,7 +528,7 @@ async function onLogoChoisi(e: Event) {
           </v-btn>
         </div>
         <p class="param-registre-hint">
-          Chaque mois se règle par une note de versement par institution (DGI, CNSS, INPP), créée depuis le panneau du
+          Chaque mois se règle par une note de versement par institution (DGI, CNSS, INPP, ONEM), créée depuis le panneau du
           tableau de bord par le comptable ou le DRH, puis vérifiée par le DFIN, validée par le DA et payée par la caisse.
           Les bulletins de paie restent calculés selon le code du travail. Un nouveau montant vaut pour les mois qui n'ont
           pas encore de note.

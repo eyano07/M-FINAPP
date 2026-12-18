@@ -127,6 +127,21 @@ class CotisationsEtatServiceTest {
         assertThat(p.moisEnRetard()).isEqualTo(1);
     }
 
+    /** 18/12/2026 : l'ONEM a son panneau, réglé sur son compte 44281, et ne compte que ses propres notes. */
+    @Test
+    void lOnemASonPanneauEtSonCompte() {
+        assertThat(CotisationsEtatService.ORGANISMES).containsExactly(OrganismePaie.IPR, OrganismePaie.CNSS,
+            OrganismePaie.INPP, OrganismePaie.ONEM);
+        assertThat(CotisationsEtatService.ventilationFixe(OrganismePaie.ONEM, new BigDecimal("25"), null))
+            .containsExactly(java.util.Map.entry("44281", new BigDecimal("25")));
+        Map<YearMonth, List<NoteFrais>> notes = new LinkedHashMap<>();
+        notes.put(YearMonth.of(2026, 12), List.of(noteVersement(OrganismePaie.INPP, StatutNote.PAYEE, "80")));
+        Panneau p = CotisationsEtatService.calculerFixe(OrganismePaie.ONEM, "ONEM", new BigDecimal("25"), notes, AUJOURDHUI);
+        assertThat(p.code()).isEqualTo("ONEM");
+        assertThat(p.resteAPayer()).isEqualByComparingTo("25");
+        assertThat(CotisationsEtatService.titre(OrganismePaie.ONEM)).isEqualTo("ONEM");
+    }
+
     @Test
     void lesMoisDusVontDuMoisDeDepartAuMoisEnCours() {
         assertThat(CotisationsEtatService.moisDus(LocalDate.of(2026, 10, 1), AUJOURDHUI))

@@ -34,7 +34,7 @@ SECTIONS = [
   {
     'id': 'reperes', 'titre': 'Se repérer : le tableau de bord du DA',
     'but': "Le tableau de bord résume la trésorerie disponible, les notes qui attendent votre décision, le résultat net, le solde "
-           "de TVA, l'exécution du budget et les impôts et cotisations sur salaires à payer à l'État. Le menu de gauche donne accès aux notes de frais, aux seuils de priorité, à la trésorerie, "
+           "de TVA, l'exécution du budget et les impôts et cotisations sur salaires à payer à l'État (IPR, INSS, INPP et ONEM). Le menu de gauche donne accès aux notes de frais, aux seuils de priorité, à la trésorerie, "
            "aux budgets, puis aux rubriques Comptabilité, Logistique, Patrimoine et Transport, en consultation.",
     'figures': [
       {'id': 'f01', 'img': 'd01_tableau_bord', 'legende': 'Tableau de bord',

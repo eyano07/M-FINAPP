@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Panneaux du tableau de bord « cotisations à payer à l'État » (18/12/2026) : IPR (DGI), INSS (CNSS) et INPP.
+ * Panneaux du tableau de bord « cotisations à payer à l'État » (18/12/2026) : IPR (DGI), INSS (CNSS), INPP et ONEM.
  *
  * <p><b>Mode calculé</b> (par défaut) : rien n'est recalculé ici ; chaque mois de paie est lu par
  * {@link PaieNoteService#etatInterne}, l'état que le DRH voit dans « Règlement de la paie » (montant dû à chaque
@@ -62,8 +62,9 @@ public class CotisationsEtatService {
     /** Au plus dix ans de mois dus en mode fixe (garde-fou contre un mois de départ saisi par erreur). */
     static final int MOIS_MAX = 120;
 
-    /** Les trois institutions des panneaux, dans l'ordre d'affichage. */
-    static final List<OrganismePaie> ORGANISMES = List.of(OrganismePaie.IPR, OrganismePaie.CNSS, OrganismePaie.INPP);
+    /** Les institutions des panneaux, dans l'ordre d'affichage (ONEM ajouté le 18/12/2026). */
+    static final List<OrganismePaie> ORGANISMES = List.of(OrganismePaie.IPR, OrganismePaie.CNSS, OrganismePaie.INPP,
+        OrganismePaie.ONEM);
 
     private final BulletinPaieRepository bulletins;
     private final PaieNoteService paieNotes;
@@ -90,21 +91,34 @@ public class CotisationsEtatService {
                           BigDecimal montantEnRetard, int moisEnRetard, Periode dernierePeriode,
                           List<Periode> impayes, boolean montantFixe, BigDecimal montantMensuel) { }
 
-    public record Visibilite(boolean ipr, boolean inss, boolean inpp) { }
+    /** {@code onem} : null (ancien écran) = inchangé. */
+    public record Visibilite(boolean ipr, boolean inss, boolean inpp, Boolean onem) {
+        public Visibilite(boolean ipr, boolean inss, boolean inpp) {
+            this(ipr, inss, inpp, null);
+        }
+
+        boolean onemVisible() {
+            return onem == null || onem;
+        }
+    }
 
     /** Réglage vu par l'administrateur : panneaux affichés, et si le module Paie actif permet de les montrer. */
-    public record VisibiliteResponse(boolean ipr, boolean inss, boolean inpp, boolean modulePaieActif) { }
+    public record VisibiliteResponse(boolean ipr, boolean inss, boolean inpp, boolean onem, boolean modulePaieActif) { }
 
     /** Mode « Fiscalité fixe » : actif, mois de départ, montants mensuels (USD) par institution. */
     public record FiscaliteFixe(boolean actif, Integer debutMois, Integer debutAnnee,
-                                BigDecimal ipr, BigDecimal inss, BigDecimal inpp) { }
+                                BigDecimal ipr, BigDecimal inss, BigDecimal inpp, BigDecimal onem) {
+        public FiscaliteFixe(boolean actif, Integer debutMois, Integer debutAnnee, BigDecimal ipr, BigDecimal inss, BigDecimal inpp) {
+            this(actif, debutMois, debutAnnee, ipr, inss, inpp, null);
+        }
+    }
 
     // ---------------------------------------------------------------------
     // Panneaux
     // ---------------------------------------------------------------------
 
     /**
-     * Panneaux visibles, dans l'ordre IPR, INSS, INPP. Mode calculé : liste vide si le module Paie est désactivé.
+     * Panneaux visibles, dans l'ordre IPR, INSS, INPP, ONEM. Mode calculé : liste vide si le module Paie est désactivé.
      * Mode fixe : affichés même sans le module Paie (les montants ne viennent pas des bulletins).
      */
     @PreAuthorize("hasAnyRole('DFIN', 'DA', 'COMPTABLE', 'ADMIN', 'DG', 'RESP_DRH')")
@@ -116,7 +130,7 @@ public class CotisationsEtatService {
     private List<Panneau> panneauxInterne() {
         ParametresEntreprise p = parametres();
         Visibilite v = visibilite(p);
-        if (!(v.ipr() || v.inss() || v.inpp())) {
+        if (!(v.ipr() || v.inss() || v.inpp() || v.onemVisible())) {
             return List.of();
         }
         LocalDate aujourdhui = LocalDate.now();
@@ -147,7 +161,7 @@ public class CotisationsEtatService {
      * Mode fixe : crée et soumet au DFIN la note de versement d'un mois pour une institution, au montant fixé par
      * l'administrateur. Une note par institution et par mois ; elle suit le circuit des notes (DFIN, DA, caisse) et son
      * paiement règle le mois. Comptes débités : ceux de la dette de l'institution, comme les notes de versement de la paie
-     * (IPR 4472, INPP 44282 ; CNSS réparti entre 4311, 4312 et 4313 au prorata des taux des paramètres de paie).
+     * (IPR 4472, INPP 44282, ONEM 44281 ; CNSS réparti entre 4311, 4312 et 4313 au prorata des taux des paramètres de paie).
      */
     @PreAuthorize("hasAnyRole('COMPTABLE', 'RESP_DRH', 'ADMIN')")
     @Transactional
@@ -158,7 +172,7 @@ public class CotisationsEtatService {
                 + "créent depuis le règlement de la paie (DRH › Bulletins de paie).");
         }
         if (!ORGANISMES.contains(organisme)) {
-            throw new TransitionInvalideException("Le mode Fiscalité fixe ne couvre que l'IPR, l'INSS et l'INPP.");
+            throw new TransitionInvalideException("Le mode Fiscalité fixe ne couvre que l'IPR, l'INSS, l'INPP et l'ONEM.");
         }
         if (mois < 1 || mois > 12) {
             throw new TransitionInvalideException("Mois invalide : " + mois + ".");
@@ -220,7 +234,7 @@ public class CotisationsEtatService {
     @Transactional(readOnly = true)
     public VisibiliteResponse visibilite() {
         Visibilite v = visibilite(parametres());
-        return new VisibiliteResponse(v.ipr(), v.inss(), v.inpp(), modules.estActif(ModuleMetier.DRH_PAIE));
+        return new VisibiliteResponse(v.ipr(), v.inss(), v.inpp(), v.onemVisible(), modules.estActif(ModuleMetier.DRH_PAIE));
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -230,10 +244,12 @@ public class CotisationsEtatService {
         p.setPanneauIprVisible(v.ipr());
         p.setPanneauInssVisible(v.inss());
         p.setPanneauInppVisible(v.inpp());
+        if (v.onem() != null) p.setPanneauOnemVisible(v.onem());
         parametresRepository.save(p);
-        log.info("Panneaux des cotisations à l'État : IPR {}, INSS {}, INPP {}",
-            v.ipr() ? "affiché" : "masqué", v.inss() ? "affiché" : "masqué", v.inpp() ? "affiché" : "masqué");
-        return new VisibiliteResponse(v.ipr(), v.inss(), v.inpp(), modules.estActif(ModuleMetier.DRH_PAIE));
+        log.info("Panneaux des cotisations à l'État : IPR {}, INSS {}, INPP {}, ONEM {}",
+            v.ipr() ? "affiché" : "masqué", v.inss() ? "affiché" : "masqué", v.inpp() ? "affiché" : "masqué",
+            p.isPanneauOnemVisible() ? "affiché" : "masqué");
+        return new VisibiliteResponse(v.ipr(), v.inss(), v.inpp(), p.isPanneauOnemVisible(), modules.estActif(ModuleMetier.DRH_PAIE));
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -252,6 +268,10 @@ public class CotisationsEtatService {
         BigDecimal ipr = montantSaisi(f.ipr(), "IPR");
         BigDecimal inss = montantSaisi(f.inss(), "INSS");
         BigDecimal inpp = montantSaisi(f.inpp(), "INPP");
+        ParametresEntreprise avant = parametres();
+        // Ancien écran sans le champ ONEM : le montant ONEM enregistré est gardé.
+        BigDecimal onem = f.onem() != null ? montantSaisi(f.onem(), "ONEM")
+            : avant == null ? BigDecimal.ZERO.setScale(2) : nz(avant.getMontantFixeOnem());
         LocalDate debut = null;
         if (f.debutMois() != null || f.debutAnnee() != null) {
             if (f.debutMois() == null || f.debutAnnee() == null || f.debutMois() < 1 || f.debutMois() > 12
@@ -268,8 +288,8 @@ public class CotisationsEtatService {
                 throw new TransitionInvalideException("Le mois de départ ne peut pas remonter à plus de "
                     + MOIS_MAX / 12 + " ans.");
             }
-            if (ipr.add(inss).add(inpp).signum() <= 0) {
-                throw new TransitionInvalideException("Saisissez au moins un montant mensuel (IPR, INSS ou INPP).");
+            if (ipr.add(inss).add(inpp).add(onem).signum() <= 0) {
+                throw new TransitionInvalideException("Saisissez au moins un montant mensuel (IPR, INSS, INPP ou ONEM).");
             }
         }
         ParametresEntreprise p = parametresEntreprise.obtenirEntite();
@@ -278,9 +298,10 @@ public class CotisationsEtatService {
         p.setMontantFixeIpr(ipr);
         p.setMontantFixeInss(inss);
         p.setMontantFixeInpp(inpp);
+        p.setMontantFixeOnem(onem);
         parametresRepository.save(p);
-        log.info("Fiscalité fixe {} : à partir de {}, IPR {} USD, INSS {} USD, INPP {} USD",
-            f.actif() ? "activée" : "désactivée", debut, ipr, inss, inpp);
+        log.info("Fiscalité fixe {} : à partir de {}, IPR {} USD, INSS {} USD, INPP {} USD, ONEM {} USD",
+            f.actif() ? "activée" : "désactivée", debut, ipr, inss, inpp, onem);
         return lireFiscaliteFixe(p);
     }
 
@@ -402,16 +423,16 @@ public class CotisationsEtatService {
 
     private static FiscaliteFixe lireFiscaliteFixe(ParametresEntreprise p) {
         if (p == null) {
-            return new FiscaliteFixe(false, null, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+            return new FiscaliteFixe(false, null, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         }
         LocalDate d = p.getFiscaliteFixeDebut();
         return new FiscaliteFixe(p.isFiscaliteFixe(), d == null ? null : d.getMonthValue(), d == null ? null : d.getYear(),
-            nz(p.getMontantFixeIpr()), nz(p.getMontantFixeInss()), nz(p.getMontantFixeInpp()));
+            nz(p.getMontantFixeIpr()), nz(p.getMontantFixeInss()), nz(p.getMontantFixeInpp()), nz(p.getMontantFixeOnem()));
     }
 
     private static Visibilite visibilite(ParametresEntreprise p) {
-        return p == null ? new Visibilite(true, true, true)
-            : new Visibilite(p.isPanneauIprVisible(), p.isPanneauInssVisible(), p.isPanneauInppVisible());
+        return p == null ? new Visibilite(true, true, true, true)
+            : new Visibilite(p.isPanneauIprVisible(), p.isPanneauInssVisible(), p.isPanneauInppVisible(), p.isPanneauOnemVisible());
     }
 
     private static List<OrganismePaie> visibles(Visibilite v) {
@@ -419,6 +440,7 @@ public class CotisationsEtatService {
         if (v.ipr()) l.add(OrganismePaie.IPR);
         if (v.inss()) l.add(OrganismePaie.CNSS);
         if (v.inpp()) l.add(OrganismePaie.INPP);
+        if (v.onemVisible()) l.add(OrganismePaie.ONEM);
         return l;
     }
 
@@ -427,6 +449,7 @@ public class CotisationsEtatService {
             case IPR -> p.getMontantFixeIpr();
             case CNSS -> p.getMontantFixeInss();
             case INPP -> p.getMontantFixeInpp();
+            case ONEM -> p.getMontantFixeOnem();
             default -> BigDecimal.ZERO;
         });
     }
