@@ -11,7 +11,7 @@ BARRE_HAUT = [1240, 8, 196, 44]
 NOTIFS = [1360, 10, 40, 40]
 
 PIED = ("Version 2.8 de l'application · captures du 4 décembre 2026, tableau de bord et analyse des ventes du 18 décembre 2026 ; "
-        "texte mis à jour le 18 décembre 2026 (ONEM, total des débours, charges préconfigurées, virements banque ↔ caisse)")
+        "texte mis à jour le 18 décembre 2026 (ONEM, total parafiscalité, charges préconfigurées, virements banque ↔ caisse)")
 
 # Circuit d'une note de frais (décaissement), commun aux tutoriels DA, DFIN et Comptable.
 CIRCUIT_NOTE = {
@@ -55,7 +55,7 @@ def panneaux_etat(lien_paie=False):
         "l'<b>INPP</b> et l'<b>ONEM</b>, chacun avec le logo de son institution. Chacun donne le montant restant à payer, calculé "
         "chaque mois depuis les bulletins de paie validés par le DRH, puis le dernier mois de paie avec son montant, son état (à "
         "payer, note en circuit, payé) et son échéance : le 15 du mois suivant." + clic,
-        "À gauche des quatre panneaux, la carte <b>Total des débours</b> additionne les panneaux affichés : le reste à payer à l'État pour "
+        "À gauche des quatre panneaux, la carte <b>Total Parafiscalité</b> additionne les panneaux affichés : le reste à payer à l'État pour "
         "l'IPR, l'INSS, l'INPP et l'ONEM, et la dette en retard avec le nombre d'institutions concernées.",
         "Un mois non payé après son échéance est une <b>dette en retard</b> : le panneau passe au rouge et indique le montant, le "
         "nombre de mois et le plus ancien mois impayé. Un mois n'est réglé qu'une fois sa note de versement payée par la caisse.",
@@ -69,7 +69,7 @@ def panneaux_etat(lien_paie=False):
     ]
 
 
-NON_CAPTURE_PANNEAUX = ("Panneaux « À payer à l'État » (IPR, INSS, INPP, ONEM) et carte « Total des débours » du tableau de bord",
+NON_CAPTURE_PANNEAUX = ("Panneaux « À payer à l'État » (IPR, INSS, INPP, ONEM) et carte « Total Parafiscalité » du tableau de bord",
                         "aucun bulletin de paie validé ni montant de fiscalité fixe dans la base des captures : les panneaux "
                         "ne s'affichent pas. Ils sont décrits d'après l'écran.")
 
