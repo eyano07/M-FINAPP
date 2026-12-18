@@ -11,6 +11,7 @@ import com.mbsc.finapp.dto.drh.ResultatCalculPaie;
 import com.mbsc.finapp.service.BulletinPaieService;
 import com.mbsc.finapp.service.DeclarationSocialeService;
 import com.mbsc.finapp.service.DrhExcelService;
+import com.mbsc.finapp.service.DemandeCloturePaieService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -35,6 +36,7 @@ public class BulletinPaieController {
     private final DeclarationSocialeService declarationService;
     private final PaieNoteService paieNoteService;
     private final com.mbsc.finapp.service.CotisationsEtatService cotisationsEtatService;
+    private final DemandeCloturePaieService demandesCloture;
 
     @GetMapping
     public List<BulletinPaieResponse> lister(@RequestParam Integer mois, @RequestParam Integer annee) {
@@ -88,6 +90,24 @@ public class BulletinPaieController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void supprimer(@PathVariable Long id) {
         service.supprimer(id);
+    }
+
+    // ── Demande de clôture (18/12/2026) : le DRH demande, le DFIN clôture ou rejette ──
+
+    @GetMapping("/demande-cloture")
+    public DemandeCloturePaieService.Demande demandeCloture(@RequestParam Integer mois, @RequestParam Integer annee) {
+        return demandesCloture.etat(mois, annee);
+    }
+
+    @PostMapping("/demande-cloture")
+    public DemandeCloturePaieService.Demande demanderCloture(@RequestParam Integer mois, @RequestParam Integer annee) {
+        return demandesCloture.demander(mois, annee);
+    }
+
+    @PostMapping("/demande-cloture/rejeter")
+    public DemandeCloturePaieService.Demande rejeterCloture(@RequestParam Integer mois, @RequestParam Integer annee,
+                                                           @Valid @RequestBody DemandeCloturePaieService.RejetRequest r) {
+        return demandesCloture.rejeter(mois, annee, r.motif());
     }
 
     @PostMapping("/cloturer")

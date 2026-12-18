@@ -95,7 +95,7 @@ class AvanceSalaireTest {
         BulletinPaieService bulletinService = new BulletinPaieService(repository, employes, mock(UserRepository.class),
             mock(ParametresPaieService.class), calcul, mock(ConversionDeviseService.class),
             mock(CurrentUserProvider.class), mock(PaieNoteService.class),
-            new AvanceSalaireService(employes, repository, grandLivre));
+            new AvanceSalaireService(employes, repository, grandLivre), mock(DemandeCloturePaieService.class));
         BulletinPaieRequest req = new BulletinPaieRequest(4L, 9, 2026, new BigDecimal("1000"), new BigDecimal("100"),
             null, null, null, null, null, null, new BigDecimal("200"), null, null, null);
 

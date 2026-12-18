@@ -63,6 +63,10 @@ public enum TypeNotification {
     PROJET_A_BUDGETER,
     PROJET_RETOURNE,
     PROJET_BUDGETE,
+    /** Paie d'un mois (V182) : le DRH demande la clôture au DFIN, qui la rejette (avec motif) ou clôture le mois. */
+    PAIE_CLOTURE_DEMANDEE,
+    PAIE_CLOTURE_REJETEE,
+    PAIE_CLOTUREE,
     /** Messagerie interne (V173) : nouveau message dans le fil général ou dans une conversation privée. */
     MESSAGE
 }

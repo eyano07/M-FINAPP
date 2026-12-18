@@ -42,7 +42,7 @@ class BulletinPaieComptabilisationTest {
     private final PaieNoteService paieNotes = mock(PaieNoteService.class);
     private final BulletinPaieService service = new BulletinPaieService(repository, mock(EmployeRepository.class),
         users, parametres, mock(PayrollCalculationService.class), mock(ConversionDeviseService.class), currentUser,
-        paieNotes, mock(AvanceSalaireService.class));
+        paieNotes, mock(AvanceSalaireService.class), mock(DemandeCloturePaieService.class));
 
     private final User dfin = new User();
 

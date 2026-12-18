@@ -242,7 +242,14 @@ SECTIONS = [
          "[1] La cloche et le nombre de notifications non lues. [3] Par exemple, un <b>projet à budgéter</b> envoyé par la logistique : un clic l'ouvre. [2] <b>Tout marquer comme lu</b>.",
        ]},
     ],
-    'apres': [VIREMENTS],
+    'apres': [
+      VIREMENTS,
+      "<b>Clôture de la paie.</b> Une fois ses bulletins du mois validés, la DRH clique sur <b>Demander la clôture au DFIN</b> "
+      "(DRH › Bulletins de paie) : vous recevez la notification « Clôture de la paie demandée », qui ouvre le mois concerné. "
+      "Tant que la demande est en attente, la DRH ne peut plus créer ni modifier de bulletin. Vous <b>clôturez la période</b> "
+      "(la DRH est prévenue et crée la note de paie), ou vous cliquez sur <b>Rejeter la demande</b> en donnant un motif : "
+      "la DRH est notifiée, corrige ses bulletins et redemande la clôture.",
+    ],
   },
 ]
 
