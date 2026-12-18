@@ -116,31 +116,21 @@ class PaieNoteServiceTest {
             OrganismePaie.CNSS)).isEqualByComparingTo("216");
     }
 
+    private static final LocalDate PAIEMENT = LocalDate.of(2026, 10, 7);
+
+    /** La pièce de paie est datée du jour où le caissier paie la note, pas de la fin du mois de paie. */
     @Test
-    void paiementDeLaNotePaieEcritLaConstatationEnFinDeMois() {
+    void paiementDeLaNotePaieEcritLaConstatationAuJourDuPaiement() {
         NoteFrais n = note(CategorieNote.PAIE, StatutNote.TRANSMISE_CAISSE, "800");
         List<BulletinPaie> lies = List.of(bulletin(StatutBulletin.VALIDE, true, "500"), bulletin(StatutBulletin.VALIDE, true, "300"));
         when(bulletins.findByNoteFraisPaieId(7L)).thenReturn(lies);
         PieceComptable piece = PieceComptable.builder().reference("PC-1").build();
         when(comptabilite.creerPieceInterne(eq(JournalComptable.PAIE), anyString(),
-            eq(LocalDate.of(2026, 9, 30)), anyList(), any())).thenReturn(piece);
+            eq(PAIEMENT), anyList(), any())).thenReturn(piece);
 
-        service.apresPaiementInterne(n, new User());
+        service.apresPaiementInterne(n, new User(), PAIEMENT);
 
         assertThat(lies).allMatch(b -> b.getPieceComptable() == piece);
-    }
-
-    /** Audit SYSCOHADA du 10/11/2026, C-14 : la paie est constatée à la clôture du mois, au journal de paie. */
-    @Test
-    void laClotureDuMoisConstateLaPaieAuJournalDePaie() {
-        List<BulletinPaie> lies = List.of(bulletin(StatutBulletin.VALIDE, true, "500"), bulletin(StatutBulletin.VALIDE, true, "300"));
-        PieceComptable piece = PieceComptable.builder().reference("PC-3").build();
-        when(comptabilite.creerPieceInterne(eq(JournalComptable.PAIE), anyString(),
-            eq(LocalDate.of(2026, 9, 30)), anyList(), any())).thenReturn(piece);
-
-        service.constaterALaCloture(lies, 9, 2026, new User());
-
-        assertThat(lies).allMatch(b -> b.getPieceComptable() == piece && b.isConstateeALaCloture());
     }
 
     /** Une paie déjà constatée à la clôture : le paiement de sa note ne passe plus aucune charge. */
@@ -152,36 +142,29 @@ class PaieNoteServiceTest {
         b.setPieceComptable(PieceComptable.builder().reference("PC-4").build());
         when(bulletins.findByNoteFraisPaieId(7L)).thenReturn(List.of(b));
 
-        service.apresPaiementInterne(n, new User());
+        service.apresPaiementInterne(n, new User(), PAIEMENT);
 
         verifyNoInteractions(comptabilite);
     }
 
     @Test
-    void periodeDuMoisDePaieClotureeConstatationAuJourDuPaiement() {
-        when(periodes.dateCloture()).thenReturn(LocalDate.of(2026, 9, 30));
+    void periodeDuPaiementClotureeConstatationAuLendemainDeLaCloture() {
+        when(periodes.dateCloture()).thenReturn(LocalDate.of(2026, 10, 31));
         NoteFrais n = note(CategorieNote.PAIE, StatutNote.TRANSMISE_CAISSE, "500");
         when(bulletins.findByNoteFraisPaieId(7L)).thenReturn(List.of(bulletin(StatutBulletin.VALIDE, true, "500")));
         when(comptabilite.creerPieceInterne(any(), anyString(), any(), anyList(), any()))
             .thenReturn(PieceComptable.builder().reference("PC-2").build());
 
-        service.apresPaiementInterne(n, new User());
+        service.apresPaiementInterne(n, new User(), PAIEMENT);
 
         verify(comptabilite).creerPieceInterne(eq(JournalComptable.PAIE),
-            org.mockito.ArgumentMatchers.contains("clôturée"), eq(LocalDate.now()), anyList(), any());
+            org.mockito.ArgumentMatchers.contains("clôturée"), eq(LocalDate.of(2026, 11, 1)), anyList(), any());
     }
 
     @Test
-    void clotureFutureDateConstatationAuLendemainDeLaCloture() {
-        LocalDate cloture = LocalDate.now().plusDays(10);
-        when(periodes.dateCloture()).thenReturn(cloture);
-        assertThat(service.dateConstatation(9, 2026)).isEqualTo(cloture.plusDays(1));
-    }
-
-    @Test
-    void periodeOuverteConstatationEnFinDeMois() {
-        when(periodes.dateCloture()).thenReturn(LocalDate.of(2026, 8, 31));
-        assertThat(service.dateConstatation(9, 2026)).isEqualTo(LocalDate.of(2026, 9, 30));
+    void periodeOuverteConstatationAuJourDuPaiement() {
+        when(periodes.dateCloture()).thenReturn(LocalDate.of(2026, 9, 30));
+        assertThat(service.dateConstatation(PAIEMENT)).isEqualTo(PAIEMENT);
     }
 
     @Test
@@ -189,7 +172,7 @@ class PaieNoteServiceTest {
         NoteFrais n = note(CategorieNote.PAIE, StatutNote.TRANSMISE_CAISSE, "999");
         when(bulletins.findByNoteFraisPaieId(7L)).thenReturn(List.of(bulletin(StatutBulletin.VALIDE, true, "500")));
 
-        assertThatThrownBy(() -> service.apresPaiementInterne(n, new User())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.apresPaiementInterne(n, new User(), PAIEMENT)).isInstanceOf(IllegalStateException.class);
         verify(comptabilite, never()).creerPieceInterne(any(), any(), any(), any(), any());
     }
 
@@ -254,7 +237,7 @@ class PaieNoteServiceTest {
             .containsExactly("422117", "42211");
     }
 
-    /** Le repli au paiement (mode manuel sans comptabilisation) crédite les comptes que la note a débités. */
+    /** La constatation au paiement crédite les comptes que la note a débités. */
     @Test
     void repliAuPaiementCrediteLeCompteDeLAgent() {
         NoteFrais n = note(CategorieNote.PAIE, StatutNote.TRANSMISE_CAISSE, "500");
@@ -262,7 +245,7 @@ class PaieNoteServiceTest {
         when(comptabilite.creerPieceInterne(any(), anyString(), any(), anyList(), any()))
             .thenReturn(PieceComptable.builder().reference("PC-5").build());
 
-        service.apresPaiementInterne(n, new User());
+        service.apresPaiementInterne(n, new User(), PAIEMENT);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<EcritureGrandLivre>> lignes = ArgumentCaptor.forClass(List.class);
@@ -387,7 +370,7 @@ class PaieNoteServiceTest {
 
     @Test
     void paiementDUneNoteOrdinaireSansEffet() {
-        service.apresPaiementInterne(note(CategorieNote.STANDARD, StatutNote.TRANSMISE_CAISSE, "10"), new User());
+        service.apresPaiementInterne(note(CategorieNote.STANDARD, StatutNote.TRANSMISE_CAISSE, "10"), new User(), PAIEMENT);
         verifyNoInteractions(bulletins, comptabilite);
     }
 }

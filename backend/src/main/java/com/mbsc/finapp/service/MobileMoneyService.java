@@ -212,9 +212,10 @@ public class MobileMoneyService {
         ecartChange.comptabiliserEcart(note, tauxOperation,
             saved.getDateOperation().atZone(com.mbsc.finapp.config.FuseauEntreprise.ZONE).toLocalDate(), operateur);
 
-        // Note de paie (module DRH) : écrit la constatation de la paie du mois dans la même transaction
+        // Note de paie (module DRH) : écrit la constatation de la paie, datée du jour du paiement, dans la même transaction
         // que son règlement — sans effet sur toute autre note (voir PaieNoteService).
-        paieNoteService.apresPaiementInterne(note, operateur);
+        paieNoteService.apresPaiementInterne(note, operateur,
+            saved.getDateOperation().atZone(com.mbsc.finapp.config.FuseauEntreprise.ZONE).toLocalDate());
         // Acquisition d'immobilisation : la fiche du bien amortissable est créée au paiement.
         acquisitionNote.apresPaiementInterne(note, operateur, tauxOperation);
         note.setStatut(StatutNote.PAYEE);

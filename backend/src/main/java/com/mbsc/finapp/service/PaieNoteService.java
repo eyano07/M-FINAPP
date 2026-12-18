@@ -28,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -48,7 +47,7 @@ import java.util.Set;
  *       net à payer de son bulletin — le compte même que la constatation a crédité (voir {@link #compteNet}). Elle suit le circuit
  *       normal des notes (DFIN, DA, transmission) et se paie par la caisse, la banque ou le mobile
  *       money. <b>Au paiement</b>, {@link #apresPaiementInterne} écrit aussi la constatation de la paie
- *       du mois (journal OD, datée du dernier jour du mois) : charges 66x/6413 contre les dettes
+ *       du mois (journal PAIE, datée du jour du paiement) : charges 66x/6413 contre les dettes
  *       42211x, 4311/4312/4313 (CNSS), 4472, 44281/44282 (ONEM, INPP), 4211x et 272x. Le règlement de la note solde ensuite les comptes 42211x.</li>
  *   <li><b>Notes fiscales</b> (une par impôt ou cotisation et par mois, catégorie
  *       {@link CategorieNote#IMPOT_PAIE}) : IPR, CNSS, INPP, ONEM, chacune au débit des comptes que la
@@ -229,33 +228,6 @@ public class PaieNoteService {
     // Branchements sur le paiement
     // ---------------------------------------------------------------------
 
-    /**
-     * Constatation de la paie d'un mois à sa clôture (audit SYSCOHADA du 10/11/2026, C-14 : comptabilité
-     * d'engagement). Charges de personnel, impôts et cotisations sont rattachés au mois de paie, au journal de paie,
-     * dès que le DFIN clôture le mois — et non plus au jour où la note de paie est payée.
-     */
-    @Transactional
-    public PieceComptable constaterALaCloture(List<BulletinPaie> bulletins, int mois, int annee, User auteur) {
-        LocalDate datePiece = dateConstatation(mois, annee);
-        String libelle = "Constatation de la paie " + periode(mois, annee)
-            + (datePiece.equals(YearMonth.of(annee, mois).atEndOfMonth()) ? "" : " (période du mois de paie clôturée)");
-        List<EcritureGrandLivre> lignes = comptabilisation.construireLignesGroupees(bulletins, libelle);
-        PieceComptable piece;
-        try {
-            piece = comptabilite.creerPieceInterne(JournalComptable.PAIE, libelle, datePiece, lignes, auteur);
-        } catch (RuntimeException e) {
-            throw new TransitionInvalideException("La constatation de la paie de " + periode(mois, annee)
-                + " ne peut pas être écrite au " + datePiece + " : " + e.getMessage());
-        }
-        bulletins.forEach(b -> {
-            b.setPieceComptable(piece);
-            b.setConstateeALaCloture(true);
-        });
-        log.info("Paie {} constatee a la cloture [piece={}, bulletins={}]", periode(mois, annee),
-            piece.getReference(), bulletins.size());
-        return piece;
-    }
-
     /** Annule la constatation d'un mois rouvert (extourne de la pièce) : les bulletins redeviennent modifiables. */
     @Transactional
     public void annulerConstatation(List<BulletinPaie> bulletins, User auteur) {
@@ -270,12 +242,15 @@ public class PaieNoteService {
 
     /**
      * Appelé par les trois canaux de paiement (caisse, banque, mobile money) juste avant qu'une note
-     * passe à PAYEE, dans la même transaction. Pour une note de paie dont le mois a été constaté à sa clôture :
-     * rien de plus, le paiement solde les salaires nets. Pour une note de paie plus ancienne (mois clôturé avant la
-     * constatation à la clôture) : écrit la pièce de constatation de la paie du mois. Sans effet sur toute autre note.
+     * passe à PAYEE, dans la même transaction. Pour une note de paie : écrit la pièce de constatation de la paie du
+     * mois au journal PAIE, <b>datée du jour du paiement</b> (charges de personnel, IPR, CNSS, INPP, ONEM, net à payer
+     * au compte de chaque agent), que le règlement de la note solde aussitôt. Rien de plus pour un mois déjà constaté
+     * à sa clôture (ancien circuit). Sans effet sur toute autre note.
+     *
+     * @param datePaiement date de l'opération de caisse, de banque ou de mobile money qui règle la note
      */
     @Transactional
-    public void apresPaiementInterne(NoteFrais note, User operateur) {
+    public void apresPaiementInterne(NoteFrais note, User operateur, LocalDate datePaiement) {
         if (note.getCategorie() != CategorieNote.PAIE) {
             return;
         }
@@ -292,11 +267,10 @@ public class PaieNoteService {
             throw new IllegalStateException("Note de paie " + note.getReference() + " : son montant ("
                 + note.getMontant() + ") ne correspond plus au total des salaires nets (" + nets + ").");
         }
-        LocalDate datePiece = dateConstatation(note.getPaieMois(), note.getPaieAnnee());
+        LocalDate datePiece = dateConstatation(datePaiement);
         String libelle = "Constatation de la paie " + periode(note.getPaieMois(), note.getPaieAnnee())
             + " — note " + note.getReference()
-            + (datePiece.equals(YearMonth.of(note.getPaieAnnee(), note.getPaieMois()).atEndOfMonth())
-                ? "" : " (période du mois de paie clôturée)");
+            + (datePiece.equals(datePaiement) ? "" : " (période du paiement clôturée)");
         List<EcritureGrandLivre> lignes = comptabilisation.construireLignesGroupees(bulletins, libelle);
         PieceComptable piece;
         try {
@@ -308,24 +282,18 @@ public class PaieNoteService {
         }
         bulletins.forEach(b -> b.setPieceComptable(piece));
         bulletinRepository.saveAll(bulletins);
-        log.info("Paie {} constatee [piece={}, bulletins={}, note={}]",
-            periode(note.getPaieMois(), note.getPaieAnnee()), piece.getReference(), bulletins.size(), note.getReference());
+        log.info("Paie {} constatee au paiement [piece={}, date={}, bulletins={}, note={}]",
+            periode(note.getPaieMois(), note.getPaieAnnee()), piece.getReference(), datePiece, bulletins.size(),
+            note.getReference());
     }
 
     /**
-     * Date de la pièce de constatation : le dernier jour du mois de paie (rattachement des charges au mois
-     * qu'elles concernent). Si la période comptable de ce mois est déjà clôturée, le paiement reste
-     * accepté : la constatation est alors datée du jour du paiement, ou du lendemain de la date de
-     * clôture si celle-ci est postérieure, et son libellé le signale.
+     * Date de la pièce de constatation : le jour du paiement de la note de paie. Si la période comptable de ce jour
+     * est déjà clôturée, la pièce est datée du lendemain de la date de clôture, et son libellé le signale.
      */
-    LocalDate dateConstatation(int mois, int annee) {
-        LocalDate finDeMois = YearMonth.of(annee, mois).atEndOfMonth();
+    LocalDate dateConstatation(LocalDate datePaiement) {
         LocalDate cloture = periodeComptable.dateCloture();
-        if (cloture == null || finDeMois.isAfter(cloture)) {
-            return finDeMois;
-        }
-        LocalDate aujourdhui = LocalDate.now();
-        return aujourdhui.isAfter(cloture) ? aujourdhui : cloture.plusDays(1);
+        return cloture == null || datePaiement.isAfter(cloture) ? datePaiement : cloture.plusDays(1);
     }
 
     // ---------------------------------------------------------------------

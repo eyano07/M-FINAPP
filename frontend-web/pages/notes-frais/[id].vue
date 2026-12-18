@@ -778,7 +778,7 @@ const peutGererPieces = computed(() => !surCopie.value &&
     <v-alert v-if="note && categorieDrh" type="info" variant="tonal" rounded="lg" class="mb-4 nd-noprint" icon="mdi-account-cash-outline">
       <template v-if="note.categorie === 'PAIE'">
         Note de paie générée depuis les bulletins de paie : ses comptes et montants découlent des bulletins et ne se
-        modifient pas. Son paiement écrit aussi la constatation de la paie du mois (charges de personnel, IPR, CNSS,
+        modifient pas. Son paiement écrit aussi la pièce de paie, datée du jour du paiement (charges de personnel, IPR, CNSS,
         INPP, ONEM) selon le SYSCOHADA.
       </template>
       <template v-else>

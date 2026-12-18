@@ -475,9 +475,9 @@ public class CaisseService {
         ecartChange.comptabiliserEcart(note, tauxOperation,
             saved.getDateOperation().atZone(com.mbsc.finapp.config.FuseauEntreprise.ZONE).toLocalDate(), caissier);
 
-        // Note de paie (module DRH) : écrit la constatation de la paie du mois dans la même transaction
+        // Note de paie (module DRH) : écrit la constatation de la paie, datée du jour du paiement, dans la même transaction
         // que son règlement — sans effet sur toute autre note (voir PaieNoteService).
-        paieNoteService.apresPaiementInterne(note, caissier);
+        paieNoteService.apresPaiementInterne(note, caissier, dateReglement);
         // Acquisition d'immobilisation : la fiche du bien amortissable est créée au paiement.
         acquisitionNote.apresPaiementInterne(note, caissier, tauxOperation);
         note.setStatut(StatutNote.PAYEE);

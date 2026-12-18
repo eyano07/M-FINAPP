@@ -132,7 +132,7 @@ async function annulerNote(n: NoteResume) {
 async function rouvrir() {
   const confirme = await dialogues.confirmer({
     titre: `Rouvrir la paie de ${periode.value} ?`,
-    message: 'La constatation comptable sera extournée et les bulletins redeviendront modifiables.',
+    message: 'Les bulletins redeviendront modifiables (une pièce de paie déjà écrite à la clôture serait extournée).',
     bouton: 'Rouvrir la paie',
     nature: 'attention',
     icone: 'mdi-lock-open-outline',
