@@ -46,7 +46,9 @@ public class AchatStockService {
 
     public record LigneAchat(@NotNull Long articleId, Long entrepotId,
                              @NotNull @DecimalMin("0.001") BigDecimal quantite,
-                             @NotNull @DecimalMin("0.01") BigDecimal prixUnitaire) { }
+                             @NotNull @DecimalMin("0.01") BigDecimal prixUnitaire,
+                             /** true si l'achat de cet article est soumis à la TVA : le prix unitaire est HT, la TVA s'ajoute (taux du système). */
+                             Boolean soumisTva) { }
 
     /** Fournisseur choisi parmi les fiches enregistrées (pas de saisie libre). */
     public record AchatRequest(@NotNull Long fournisseurId, Devise devise,
@@ -82,7 +84,7 @@ public class AchatStockService {
             // Ligne d'achat : le montant est le PRIX UNITAIRE, la note le multiplie par la quantité.
             lignes.add(new LigneNoteFraisRequest(l.prixUnitaire().setScale(2, RoundingMode.HALF_UP), null,
                 description.length() > 500 ? description.substring(0, 500) : description,
-                true, l.quantite(), a.getId(), null, l.entrepotId(), false, null, false, false));
+                true, l.quantite(), a.getId(), null, l.entrepotId(), Boolean.TRUE.equals(l.soumisTva()), null, false, false));
             noms.add(a.getLibelle());
         }
         if (r.fraisApproche() != null && r.fraisApproche().signum() > 0) {

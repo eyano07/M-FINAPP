@@ -1,5 +1,5 @@
 """Tutoriel du Comptable. Captures : MBSC_MDP='…' python capturer.py contenu_comptable <identifiant comptable>"""
-from commun import CIRCUIT_NOTE, NOTIFS, PIED, menu
+from commun import CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
 
 META = {
     'titre_html': 'Tutoriel Comptable M-FINAPP',
@@ -36,18 +36,21 @@ SECTIONS = [
   {
     'id': 'reperes', 'titre': 'Se repérer : le tableau de bord du comptable',
     'but': "Le comptable tient la comptabilité SYSCOHADA et émet les notes de décaissement. Son tableau de bord résume la trésorerie, "
-           "les notes dans le circuit, le résultat net et l'exécution du budget.",
+           "les notes dans le circuit, le résultat net, le solde de TVA, l'exécution du budget et les impôts et cotisations "
+           "sur salaires à payer à l'État.",
     'figures': [
       {'id': 'f01', 'img': 'c01_tableau_bord', 'legende': 'Tableau de bord',
-       'marques': [(1, menu(234), 'd', 50), (2, menu(357), 'd', 50), (3, menu(475), 'd', 50), (4, ('Nouvelle note',), 'b', 40),
-                   (5, [1001, 188, 415, 128], 'g', 40), (6, BARRE, 'b', 90)],
+       'marques': [(1, menu(234), 'd', 50), (2, menu(357), 'd', 50), (3, menu(475), 'd', 50), (4, ('Nouvelle note',), 'g', 40),
+                   (5, ('Notes dans le circuit',), 'g', 40), (6, ('Solde net de TVA',), 'g', 40), (7, BARRE, 'b', 40)],
        'etapes': [
          "Le menu : [1] <b>Notes de frais</b>, [2] <b>Budgets</b> et [3] la rubrique <b>Comptabilité</b> (plan comptable, pièces, solde d'ouverture, grand livre et journaux, balance et états, provisions, TVA, régularisations et clôture, éditions).",
          "[4] <b>Nouvelle note</b> : raccourci vers les notes de frais pour en créer une.",
          "[5] <b>Notes dans le circuit</b> : vos notes en cours de validation.",
-         "[6] Le sélecteur d'exercice, puis l'affichage clair ou nuit, l'aide, la messagerie, les notifications et votre compte.",
+         "Dessous, le résultat net, puis [6] " + TUILE_TVA,
+         "[7] Le sélecteur d'exercice, puis l'affichage clair ou nuit, l'aide, la messagerie, les notifications et votre compte.",
        ]},
     ],
+    'apres': panneaux_etat(),
   },
   {
     'id': 'notes', 'titre': 'Créer une note de frais',
@@ -196,8 +199,9 @@ SECTIONS = [
 CIRCUIT = CIRCUIT_NOTE
 
 NON_CAPTURE = [
+    NON_CAPTURE_PANNEAUX,
     ("Fiche d'une note (soumission, réduction et retour de fonds)",
-     "la base ne contient encore aucune note de frais ; la note n'a pas été créée pour la capture, pour ne rien ajouter à la comptabilité."),
+     "aucune note du comptable n'était à ces étapes au moment des captures ; la note n'a pas été créée pour la capture, pour ne rien ajouter à la comptabilité."),
     ("Création du budget d'un projet", "aucun projet en attente : la seule liste de besoins (Kasompo) est déjà budgétée."),
     ("Annuler ou restaurer une pièce", "ces actions modifient la comptabilité : elles sont décrites d'après l'écran."),
 ]

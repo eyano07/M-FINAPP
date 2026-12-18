@@ -25,7 +25,8 @@ URL = os.environ.get('MBSC_URL', 'http://localhost')
 
 JS_ELEMS = """() => {
   const out = [];
-  const sel = 'button, a.v-btn, .v-btn, .v-tab, .v-field, input, .v-chip, .v-list-item, th, .v-card-title, h1, h2, h3, .v-alert';
+  const sel = 'button, a.v-btn, .v-btn, .v-tab, .v-field, input, .v-chip, .v-list-item, th, .v-card-title, h1, h2, h3, .v-alert, '
+            + '.dash .treso, .dash .tile, .v-checkbox';
   for (const e of document.querySelectorAll(sel)) {
     const r = e.getBoundingClientRect();
     if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;

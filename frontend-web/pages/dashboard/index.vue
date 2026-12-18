@@ -43,6 +43,72 @@ const tresorerie = ref(0)
 const tresorerieBanque = ref(0)
 const tresorerieMobileMoney = ref(0)
 const resultatNet = ref(0)
+// Solde net de TVA (comptes « État » OHADA, lus dans la balance) : TVA facturée (443x) moins TVA récupérable (445x),
+// plus la TVA due déjà déclarée (4441) et le crédit reporté (4449). Calculé en crédit − débit, quel que soit le type du
+// compte : positif = TVA due à l'État, négatif = crédit de TVA. Réservé aux rôles qui lisent la balance.
+const ROLES_TVA = ['DFIN', 'DA', 'COMPTABLE', 'ADMIN', 'DG']
+const tvaDisponible = ref(false)
+const tvaCollectee = ref(0)
+const tvaRecuperable = ref(0)
+const tvaNette = ref(0)
+
+// Impôts et cotisations sur salaires à payer à l'État (IPR, INSS/CNSS, INPP) : calculés par le serveur depuis les
+// bulletins de paie validés et les notes de versement (CotisationsEtatService). L'administrateur affiche ou masque
+// chaque panneau ; le serveur ne renvoie que les panneaux affichés.
+interface PeriodeCotisation { mois: number, annee: number, montant: number, reste: number,
+  statut: 'PAYE' | 'EN_PAIEMENT' | 'A_PAYER' | 'NEANT', echeance: string, enRetard: boolean, noteId: number | null,
+  noteReference: string | null }
+interface PanneauCotisation { code: 'IPR' | 'CNSS' | 'INPP', titre: string, organisme: string, resteAPayer: number,
+  montantEnRetard: number, moisEnRetard: number, dernierePeriode: PeriodeCotisation | null, impayes: PeriodeCotisation[],
+  montantFixe: boolean, montantMensuel: number | null }
+const ROLES_COTISATIONS = ['DFIN', 'DA', 'COMPTABLE', 'ADMIN', 'DG', 'RESP_DRH']
+const cotisations = ref<PanneauCotisation[]>([])
+const ICONES_COTISATION: Record<string, string> = { IPR: 'mdi-bank-outline', CNSS: 'mdi-shield-account-outline', INPP: 'mdi-school-outline' }
+const STATUTS_COTISATION: Record<PeriodeCotisation['statut'], string> = {
+  PAYE: 'payé', EN_PAIEMENT: 'note en circuit', A_PAYER: 'à payer', NEANT: 'rien à payer' }
+const MOIS_LONGS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+const nomPeriode = (p: { mois: number, annee: number }) => `${MOIS_LONGS[p.mois - 1]} ${p.annee}`
+const dateCourte = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+// Le détail du règlement est sur l'écran de paie, ouvert au DRH, au DFIN et à l'administrateur seulement.
+const LienNuxt = resolveComponent('NuxtLink')
+const lienCotisations = computed(() => auth.hasAnyRole(['RESP_DRH', 'DFIN', 'ADMIN']) ? '/drh/bulletins' : null)
+const plusAncienRetard = (p: PanneauCotisation) => p.impayes.find(i => i.enRetard)
+// Mode « Fiscalité fixe » : un clic sur un panneau ouvre ses mois à payer ; le comptable, le DRH ou l'administrateur
+// y crée la note de versement du mois (une par institution), qui suit ensuite le circuit DFIN → DA → caisse.
+const modeFiscaliteFixe = computed(() => cotisations.value.some(p => p.montantFixe))
+const peutCreerNoteFixe = computed(() => auth.hasAnyRole(['COMPTABLE', 'RESP_DRH', 'ADMIN']))
+const panneauOuvert = ref<string | null>(null)
+const panneauDetail = computed(() => cotisations.value.find(p => p.code === panneauOuvert.value) || null)
+const creationNote = ref<string | null>(null)
+const messageCotisation = ref('')
+const erreurCotisation = ref('')
+function ouvrirPanneau(p: PanneauCotisation) {
+  if (!p.montantFixe) return
+  messageCotisation.value = ''
+  erreurCotisation.value = ''
+  panneauOuvert.value = p.code
+}
+async function creerNoteFixe(p: PanneauCotisation, m: PeriodeCotisation) {
+  creationNote.value = `${m.annee}-${m.mois}`
+  messageCotisation.value = ''
+  erreurCotisation.value = ''
+  try {
+    cotisations.value = await api<PanneauCotisation[]>(`/tableau-de-bord/cotisations-etat/${p.code}/${m.annee}/${m.mois}/note`, { method: 'POST' })
+    messageCotisation.value = `Note ${p.titre} de ${nomPeriode(m)} créée et soumise au DFIN.`
+  } catch (e: any) {
+    erreurCotisation.value = messageErreurApi(e, "La note de versement n'a pas été créée.")
+  } finally {
+    creationNote.value = null
+  }
+}
+async function chargerCotisations() {
+  if (!auth.hasAnyRole(ROLES_COTISATIONS)) return
+  try {
+    cotisations.value = await api<PanneauCotisation[]>('/tableau-de-bord/cotisations-etat')
+  } catch {
+    cotisations.value = []
+  }
+}
 const resultatNetEvolution = ref<{ mois: string; valeur: number }[]>([])
 const budgetTaux = ref(0)
 // Module Budget désactivé ou non accessible au rôle : la tuile « Budget exécuté » est masquée.
@@ -90,6 +156,15 @@ async function charger() {
     const produits = balance.filter((l) => l.type === 'PRODUIT').reduce((s, l) => s + (l.solde || 0), 0)
     const charges = balance.filter((l) => l.type === 'CHARGE').reduce((s, l) => s + (l.solde || 0), 0)
     resultatNet.value = produits - charges
+    if (auth.hasAnyRole(ROLES_TVA)) {
+      const soldeCrediteur = (prefixes: string[]) => balance
+        .filter((l) => prefixes.some((p) => l.compteNumero?.startsWith(p)))
+        .reduce((s, l) => s + Number(l.totalCredit || 0) - Number(l.totalDebit || 0), 0)
+      tvaCollectee.value = soldeCrediteur(['443'])
+      tvaRecuperable.value = -soldeCrediteur(['445'])
+      tvaNette.value = soldeCrediteur(['443', '445', '4441', '4449'])
+      tvaDisponible.value = true
+    }
   } catch { /* role sans acces a la balance */ }
   try {
     // Taux d'execution des depenses (charges + investissements, realise du grand livre) du budget en execution
@@ -138,6 +213,7 @@ async function chargerEvolutionResultatNet() {
 onMounted(() => {
   charger()
   chargerEvolutionResultatNet()
+  chargerCotisations()
 })
 
 const fmtMontant = (v: number) =>
@@ -449,6 +525,15 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
           </svg>
         </NuxtLink>
 
+        <NuxtLink v-if="tvaDisponible" to="/balance" :class="['tile', 'tile--tva', { 'tile--tva-credit': tvaNette < 0 }]">
+          <span class="tile__label"><span class="tile__pastille"><v-icon icon="mdi-percent-outline" size="16" /></span>Solde net de TVA</span>
+          <span class="tile__value">{{ fmtUSD(Math.abs(tvaNette)) }}</span>
+          <span class="tile__hint">
+            <strong>{{ tvaNette > 0.004 ? "TVA due à l'État" : tvaNette < -0.004 ? 'Crédit de TVA' : 'Aucune TVA à reverser' }}</strong>
+            · collectée {{ fmtUSD(tvaCollectee) }} · récupérable {{ fmtUSD(tvaRecuperable) }}
+          </span>
+        </NuxtLink>
+
         <NuxtLink v-if="!estCaissier && budgetDisponible" to="/budgets" class="tile tile--budget">
           <span class="tile__label"><span class="tile__pastille"><v-icon icon="mdi-target" size="16" /></span>Budget exécuté en {{ new Date().getFullYear() }}</span>
           <span class="tile__value">{{ budgetTaux }} %</span>
@@ -456,6 +541,86 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
         </NuxtLink>
       </div>
     </section>
+
+    <!-- ── Impôts et cotisations sur salaires à payer à l'État ── -->
+    <section v-if="cotisations.length" class="cotis" aria-label="Impôts et cotisations sur salaires à payer à l'État">
+      <div class="dash__section-header">
+        <div>
+          <h2 class="dash__section-title">À payer à l'État</h2>
+          <p class="dash__section-sub">
+            {{ modeFiscaliteFixe ? 'Impôts et cotisations sur salaires, montants fixés par l\'administrateur (fiscalité fixe)' : 'Impôts et cotisations sur salaires, depuis les bulletins de paie validés' }}
+            · échéance le 15 du mois suivant
+          </p>
+        </div>
+      </div>
+      <div class="cotis__grille">
+        <component :is="p.montantFixe ? 'button' : lienCotisations ? LienNuxt : 'div'" v-for="p in cotisations" :key="p.code"
+          :to="!p.montantFixe && lienCotisations ? lienCotisations : undefined" :type="p.montantFixe ? 'button' : undefined"
+          :class="['tile', 'tile--cotis', { 'tile--dette': p.montantEnRetard > 0, 'tile--solde': p.resteAPayer <= 0 }]"
+          @click="ouvrirPanneau(p)">
+          <span class="tile__label">
+            <span class="tile__pastille"><v-icon :icon="ICONES_COTISATION[p.code]" size="16" /></span>{{ p.titre }}
+          </span>
+          <span class="tile__value">{{ fmtUSD(p.resteAPayer) }}</span>
+          <span class="tile__hint">
+            <template v-if="p.dernierePeriode">
+              {{ nomPeriode(p.dernierePeriode) }} : {{ fmtUSD(p.dernierePeriode.montant) }}, {{ STATUTS_COTISATION[p.dernierePeriode.statut] }}<template v-if="p.dernierePeriode.reste > 0"> · échéance {{ dateCourte(p.dernierePeriode.echeance) }}</template>
+            </template>
+            <template v-else>Aucune paie validée</template>
+          </span>
+          <span v-if="p.montantEnRetard > 0" class="cotis__dette">
+            <v-icon icon="mdi-alert-circle-outline" size="16" />
+            <span>Dette en retard : {{ fmtUSD(p.montantEnRetard) }} — {{ p.moisEnRetard }} mois<template v-if="plusAncienRetard(p)">, depuis {{ nomPeriode(plusAncienRetard(p)!) }}</template></span>
+          </span>
+          <span v-else class="cotis__ok"><v-icon icon="mdi-check-circle-outline" size="16" />Aucune dette en retard</span>
+          <span class="cotis__organisme">
+            {{ p.organisme }}<template v-if="p.montantFixe"> · montant fixe {{ fmtUSD(p.montantMensuel || 0) }} / mois</template>
+          </span>
+        </component>
+      </div>
+    </section>
+
+    <!-- Fiscalité fixe : mois à payer d'une institution, et création de leur note de versement -->
+    <v-dialog :model-value="!!panneauDetail" max-width="640" @update:model-value="v => { if (!v) panneauOuvert = null }">
+      <v-card v-if="panneauDetail" rounded="xl">
+        <v-card-title class="d-flex align-center ga-2 pt-5 px-6">
+          <v-icon :icon="ICONES_COTISATION[panneauDetail.code]" size="20" />
+          {{ panneauDetail.titre }} — mois à payer
+        </v-card-title>
+        <v-card-subtitle class="px-6">
+          {{ panneauDetail.organisme }} · montant fixe {{ fmtUSD(panneauDetail.montantMensuel || 0) }} / mois
+        </v-card-subtitle>
+        <v-card-text class="px-6">
+          <v-alert v-if="messageCotisation" type="success" variant="tonal" density="compact" rounded="lg" class="mb-3">{{ messageCotisation }}</v-alert>
+          <v-alert v-if="erreurCotisation" type="error" variant="tonal" density="compact" rounded="lg" class="mb-3">{{ erreurCotisation }}</v-alert>
+          <p v-if="!panneauDetail.impayes.length" class="cotis-mois__vide">Tous les mois sont réglés.</p>
+          <ul v-else class="cotis-mois">
+            <li v-for="m in panneauDetail.impayes" :key="`${m.annee}-${m.mois}`" :class="['cotis-mois__ligne', { 'cotis-mois__ligne--retard': m.enRetard }]">
+              <span class="cotis-mois__periode">
+                <strong>{{ nomPeriode(m) }}</strong>
+                <span>{{ fmtUSD(m.reste) }} · {{ STATUTS_COTISATION[m.statut] }} · échéance {{ dateCourte(m.echeance) }}<template v-if="m.enRetard"> · en retard</template></span>
+              </span>
+              <v-btn v-if="m.noteId" :to="`/notes-frais/${m.noteId}`" variant="tonal" size="small" prepend-icon="mdi-file-document-outline">
+                {{ m.noteReference }}
+              </v-btn>
+              <v-btn v-else-if="peutCreerNoteFixe" color="primary" variant="flat" size="small" prepend-icon="mdi-file-plus-outline"
+                :loading="creationNote === `${m.annee}-${m.mois}`" :disabled="creationNote !== null"
+                @click="creerNoteFixe(panneauDetail, m)">
+                Créer la note de versement
+              </v-btn>
+              <span v-else class="cotis-mois__attente">Note à créer par le comptable</span>
+            </li>
+          </ul>
+          <p class="cotis-mois__aide">
+            Une note par institution et par mois. Elle part chez le DFIN, puis le DA, et le mois est réglé quand la caisse la paie.
+          </p>
+        </v-card-text>
+        <v-card-actions class="px-6 pb-5">
+          <v-spacer />
+          <v-btn variant="text" @click="panneauOuvert = null">Fermer</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <!-- ── Notes à traiter ─────────────────────────────────── -->
     <div class="dash__section-header">
@@ -598,7 +763,9 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
 @media (max-width: 600px) { .dash__actions { width: 100%; } .dash__cta--operation { flex: 1 1 0; } }
 
 /* ── Situation : position de trésorerie + indicateurs ────── */
-.board { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; margin-bottom: 48px; }
+/* align-items: start : la carte Trésorerie garde la hauteur de son contenu au lieu de s'étirer sur toute la colonne
+   des tuiles (qui s'allonge à chaque tuile ajoutée, comme le solde de TVA). */
+.board { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; margin-bottom: 48px; align-items: start; }
 @media (max-width: 960px) { .board { grid-template-columns: 1fr; } }
 
 .treso {
@@ -679,6 +846,28 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
 .tile--resultat { --accent: var(--indigo); --spark-a: var(--ciel); --spark-b: var(--violet); }
 .tile--resultat.tile--perte { --accent: var(--corail); --spark-a: var(--ambre); --spark-b: var(--corail); }
 .tile--budget { --accent: var(--ambre); }
+.tile--tva { --accent: var(--violet); }
+/* ── Impôts et cotisations sur salaires à payer à l'État ── */
+.cotis { margin: -20px 0 48px; }
+.cotis__grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.tile--cotis { --accent: var(--indigo); }
+.tile--cotis.tile--solde { --accent: var(--emeraude); }
+.tile--cotis.tile--dette { --accent: var(--corail); border-color: color-mix(in srgb, var(--corail) 45%, var(--verre-bord)); }
+.cotis__dette, .cotis__ok { position: relative; display: flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 600; }
+.cotis__dette { color: #b42318; }
+.cotis__ok { color: color-mix(in srgb, var(--emeraude) 75%, var(--ink)); }
+.cotis__organisme { position: relative; font-size: 0.75rem; color: var(--ink-faint); }
+button.tile--cotis { font: inherit; text-align: left; cursor: pointer; width: 100%; }
+.cotis-mois { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cotis-mois__ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); border-radius: 12px; }
+.cotis-mois__ligne--retard { border-color: #f04438; background: color-mix(in srgb, #f04438 7%, transparent); }
+.cotis-mois__periode { display: grid; line-height: 1.3; }
+.cotis-mois__periode span { font-size: 0.8125rem; opacity: 0.75; }
+.cotis-mois__attente { font-size: 0.8125rem; opacity: 0.7; }
+.cotis-mois__vide, .cotis-mois__aide { font-size: 0.8125rem; opacity: 0.75; margin: 12px 0 0; }
+:global(html[data-theme='dark'] .dash .cotis__dette) { color: #fda29b; }
+.tile--tva-credit { --accent: var(--ciel); }
 .tile:focus-visible { outline: 3px solid var(--color-primary-mid); outline-offset: 2px; }
 .tile__label { position: relative; display: flex; align-items: center; font-size: 0.875rem; color: var(--ink-soft); }
 .tile__value { position: relative; font-size: 1.9rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }

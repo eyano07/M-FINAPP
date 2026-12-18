@@ -251,6 +251,8 @@ const peutModifierObjet = computed(() => !surCopie.value && isDFIN.value && stat
 const peutValiderRejeter = computed(() => !actionEnAttente.value && isDA.value && statut.value === 'VERIFIEE_DFIN')
 const peutPrioriser    = computed(() => !actionEnAttente.value && isDA.value && ['VALIDEE_DA', 'TRANSMISE_CAISSE'].includes(statut.value || ''))
 const peutTransmettre  = computed(() => !actionEnAttente.value && isDFIN.value && statut.value === 'VALIDEE_DA')
+// Le caissier paie une note transmise à la trésorerie : le bouton ouvre le décaissement de la caisse déjà pré-rempli.
+const peutPayer        = computed(() => !surCopie.value && auth.hasRole('CAISSIER') && statut.value === 'TRANSMISE_CAISSE')
 const peutAnnuler      = computed(() => !surCopie.value &&
   auth.hasAnyRole(['DIRECTEUR','COMPTABLE','CAISSIER','DFIN','RESP_RESTAURANT','RESP_CUISINE','RESP_BAR','LOGISTIQUE','ADMIN']) &&
   ['BROUILLON','SOUMISE','VERIFIEE_DFIN','VALIDEE_DA','REJETEE_DA'].includes(statut.value || ''))
@@ -1276,6 +1278,11 @@ const peutGererPieces = computed(() => !surCopie.value &&
                 Transmettre à la trésorerie
               </v-btn>
 
+              <v-btn v-if="peutPayer" color="primary" block rounded="lg" elevation="0"
+                prepend-icon="mdi-cash-check" :disabled="busy" @click="navigateTo({ path: '/caisse', query: { payer: id } })">
+                Payer
+              </v-btn>
+
               <v-btn v-if="peutAnnuler" color="grey" block rounded="lg" variant="text"
                 prepend-icon="mdi-cancel" :loading="busy" @click="action('annuler')">
                 Annuler la note
@@ -1296,7 +1303,7 @@ const peutGererPieces = computed(() => !surCopie.value &&
                 Retirer la demande de retour
               </v-btn>
 
-              <div v-if="!peutSoumettre && !peutEncaisser && !peutVerifier && !peutValiderRejeter && !peutPrioriser && !peutTransmettre && !peutAnnuler && !peutReduire && !peutAnnulerRetour"
+              <div v-if="!peutSoumettre && !peutEncaisser && !peutVerifier && !peutValiderRejeter && !peutPrioriser && !peutTransmettre && !peutPayer && !peutAnnuler && !peutReduire && !peutAnnulerRetour"
                 class="nd-no-action">
                 <v-icon icon="mdi-lock-outline" size="20" color="color-mix(in srgb, var(--color-primary) 40%, var(--ink-faint))" />
                 <p>{{ messageAucuneAction }}</p>

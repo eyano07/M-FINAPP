@@ -99,8 +99,8 @@ function fmt(v: number) {
 // Comme la demande d'achat de boissons : plus d'entrée directe ni de compte de contrepartie. La demande crée une note de
 // frais d'achat (une ligne par article, au prix unitaire × quantité, avec son entrepôt), plus le transport et la
 // manutention s'il y en a, soumise au DFIN. Le stock n'augmente qu'au paiement de la note par la caisse.
-interface ArticleAchat extends Article { prixAchat?: number | null, uniteMesure?: string | null, fournisseurId?: number | null, entrepotId?: number | null, actif?: boolean }
-interface LignePanier { articleId: number, libelle: string, unite: string | null, entrepotId: number, entrepotNom: string, quantite: number, prixUnitaire: number }
+interface ArticleAchat extends Article { soumisTva?: boolean, prixAchat?: number | null, uniteMesure?: string | null, fournisseurId?: number | null, entrepotId?: number | null, actif?: boolean }
+interface LignePanier { articleId: number, libelle: string, unite: string | null, entrepotId: number, entrepotNom: string, quantite: number, prixUnitaire: number, soumisTva: boolean }
 const dialog = ref(false)
 const saving = ref(false)
 const erreurDialog = ref('')
@@ -109,6 +109,8 @@ const articles = ref<ArticleAchat[]>([])
 const entrepots = ref<Entrepot[]>([])
 const fournisseurs = ref<{ id: number, nom: string, code: string | null }[]>([])
 const tauxChange = ref(0)
+// Taux de TVA du système (paramètres), en % ; 0 si l'entreprise n'est pas assujettie : la case TVA est alors masquée.
+const tauxTva = ref(0)
 const chargementRef = ref(false)
 const panier = ref<LignePanier[]>([])
 
@@ -120,6 +122,7 @@ const form = reactive({
   entrepotId: null as number | null,
   quantite: null as number | null,
   prixUnitaire: null as number | null,
+  soumisTva: false,
   fraisApproche: null as number | null,
   description: '',
 })
@@ -139,24 +142,29 @@ watch(() => form.entrepotId, () => {
 })
 const entrepotsActifs = computed(() => entrepots.value.filter(e => e.actif))
 const entrepotsOptions = computed(() => entrepotsActifs.value.map(e => ({ title: `${e.code} — ${e.nom}`, value: e.id })))
+const tvaLigne = (l: LignePanier) => l.soumisTva ? Math.round(l.quantite * l.prixUnitaire * tauxTva.value) / 100 : 0
 const totalArticles = computed(() => panier.value.reduce((t, l) => t + l.quantite * l.prixUnitaire, 0))
-const totalDemande = computed(() => totalArticles.value + (Number(form.fraisApproche) || 0))
+const totalTva = computed(() => panier.value.reduce((t, l) => t + tvaLigne(l), 0))
+// Les prix saisis sont hors taxe : la TVA s'ajoute par-dessus (comme le calcule le serveur au taux du jour).
+const totalDemande = computed(() => totalArticles.value + totalTva.value + (Number(form.fraisApproche) || 0))
 const fmtDevise = (v: number) => `${fmt(v)} ${form.devise === 'USD' ? 'USD' : 'FC'}`
 
 async function ouvrirAjout() {
-  Object.assign(form, { fournisseurId: null, devise: 'USD', articleId: null, entrepotId: null, quantite: null, prixUnitaire: null,
+  Object.assign(form, { fournisseurId: null, devise: 'USD', articleId: null, entrepotId: null, quantite: null, prixUnitaire: null, soumisTva: false,
     fraisApproche: null, description: '' })
   panier.value = []
   erreurDialog.value = ''
   dialog.value = true
   chargementRef.value = true
   try {
-    const [arts, ents, fours, taux] = await Promise.all([
+    const [arts, ents, fours, taux, tva] = await Promise.all([
       api<ArticleAchat[]>('/logistique/articles'),
       api<Entrepot[]>('/logistique/entrepots'),
       api<{ id: number, nom: string, code: string | null }[]>('/fournisseurs').catch(() => []),
       api<{ taux: number }>('/admin/taux-change').catch(() => ({ taux: 0 })),
+      api<{ taux: number }>('/admin/taux-tva').catch(() => ({ taux: 0 })),
     ])
+    tauxTva.value = Number(tva.taux) || 0
     articles.value = arts
     entrepots.value = ents
     fournisseurs.value = fours
@@ -174,6 +182,7 @@ async function ouvrirAjout() {
 watch(() => form.articleId, (id) => {
   const a = articles.value.find(x => x.id === id)
   if (!a) return
+  form.soumisTva = tauxTva.value > 0 && a.soumisTva !== false
   if (a.prixAchat && tauxChange.value > 0) {
     form.prixUnitaire = Math.round((form.devise === 'USD' ? a.prixAchat / tauxChange.value : a.prixAchat) * 100) / 100
   }
@@ -194,8 +203,8 @@ function ajouterLigne() {
     return
   }
   panier.value.push({ articleId: a.id, libelle: a.libelle, unite: a.uniteMesure ?? null, entrepotId: e.id, entrepotNom: e.nom,
-    quantite: Number(form.quantite), prixUnitaire: Number(form.prixUnitaire) })
-  Object.assign(form, { articleId: null, quantite: null, prixUnitaire: null })
+    quantite: Number(form.quantite), prixUnitaire: Number(form.prixUnitaire), soumisTva: tauxTva.value > 0 && form.soumisTva })
+  Object.assign(form, { articleId: null, quantite: null, prixUnitaire: null, soumisTva: false })
 }
 
 async function envoyerDemande() {
@@ -219,7 +228,7 @@ async function envoyerDemande() {
       body: {
         fournisseurId: form.fournisseurId,
         devise: form.devise,
-        lignes: panier.value.map(l => ({ articleId: l.articleId, entrepotId: l.entrepotId, quantite: l.quantite, prixUnitaire: l.prixUnitaire })),
+        lignes: panier.value.map(l => ({ articleId: l.articleId, entrepotId: l.entrepotId, quantite: l.quantite, prixUnitaire: l.prixUnitaire, soumisTva: l.soumisTva })),
         fraisApproche: form.fraisApproche || null,
         description: form.description || null,
       },
@@ -350,6 +359,8 @@ async function envoyerDemande() {
           <v-select v-model="form.entrepotId" :items="entrepotsOptions" label="Entrepôt" prepend-inner-icon="mdi-warehouse"
             variant="outlined" density="comfortable" hide-details class="mb-3" />
           <div class="sa-ligne">
+            <v-checkbox v-if="tauxTva > 0" v-model="form.soumisTva" :label="`TVA ${tauxTva} %`" density="comfortable" hide-details
+              class="sa-ligne__tva" />
             <v-autocomplete v-model="form.articleId" :items="articlesOptions" :loading="chargementRef" label="Article"
               no-data-text="Aucun article dans cet entrepôt" variant="outlined" density="comfortable" hide-details class="sa-ligne__article" />
             <v-text-field v-model.number="form.quantite" type="number" label="Quantité" variant="outlined" density="comfortable"
@@ -360,19 +371,20 @@ async function envoyerDemande() {
           </div>
 
           <v-table v-if="panier.length" density="compact" class="mt-3">
-            <thead><tr><th>Article</th><th>Entrepôt</th><th class="text-end">Quantité</th><th class="text-end">Prix unitaire</th><th class="text-end">Total</th><th /></tr></thead>
+            <thead><tr><th v-if="tauxTva > 0">TVA</th><th>Article</th><th>Entrepôt</th><th class="text-end">Quantité</th><th class="text-end">Prix unitaire</th><th class="text-end">Total</th><th /></tr></thead>
             <tbody>
               <tr v-for="(l, i) in panier" :key="`${l.articleId}-${l.entrepotId}`">
+                <td v-if="tauxTva > 0"><v-checkbox v-model="l.soumisTva" density="compact" hide-details :aria-label="`Soumis à la TVA : ${l.libelle}`" /></td>
                 <td>{{ l.libelle }}</td>
                 <td class="text-caption">{{ l.entrepotNom }}</td>
                 <td class="text-end text-no-wrap">{{ fmt(l.quantite) }} {{ l.unite || '' }}</td>
                 <td class="text-end text-no-wrap">{{ fmtDevise(l.prixUnitaire) }}</td>
-                <td class="text-end text-no-wrap font-weight-bold">{{ fmtDevise(l.quantite * l.prixUnitaire) }}</td>
+                <td class="text-end text-no-wrap font-weight-bold">{{ fmtDevise(l.quantite * l.prixUnitaire) }}<div v-if="l.soumisTva" class="text-caption font-weight-regular text-medium-emphasis">+ TVA {{ fmtDevise(tvaLigne(l)) }}</div></td>
                 <td class="text-end"><v-btn icon="mdi-close" size="x-small" variant="text" color="error" @click="panier.splice(i, 1)" /></td>
               </tr>
             </tbody>
           </v-table>
-          <p v-else class="text-caption text-medium-emphasis mt-2">Choisissez un article, sa quantité et son prix, puis « Ajouter à la demande ». Plusieurs articles peuvent être achetés sur la même note.</p>
+          <p v-else class="text-caption text-medium-emphasis mt-2">Choisissez un article, sa quantité et son prix (hors taxe), puis « Ajouter à la demande ». Plusieurs articles peuvent être achetés sur la même note.</p>
 
           <p class="sa-section">Frais d'achat</p>
           <v-text-field v-model.number="form.fraisApproche" type="number" :label="`Transport et manutention (${form.devise === 'USD' ? 'USD' : 'FC'})`"
@@ -381,7 +393,8 @@ async function envoyerDemande() {
           <v-textarea v-model="form.description" label="Description (facultatif)" rows="2" variant="outlined" density="comfortable" class="mb-2" />
 
           <div class="sa-total">
-            <span>Articles : <strong>{{ fmtDevise(totalArticles) }}</strong></span>
+            <span>Articles (HT) : <strong>{{ fmtDevise(totalArticles) }}</strong></span>
+            <span v-if="totalTva > 0">TVA ({{ tauxTva }} %) : <strong>{{ fmtDevise(totalTva) }}</strong></span>
             <span v-if="form.fraisApproche">Transport et manutention : <strong>{{ fmtDevise(Number(form.fraisApproche)) }}</strong></span>
             <span class="sa-total__general">Total de la demande : <strong>{{ fmtDevise(totalDemande) }}</strong></span>
           </div>
@@ -404,6 +417,7 @@ async function envoyerDemande() {
 .sa-ligne { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .sa-ligne__article { flex: 2 1 220px; }
 .sa-ligne__nombre { flex: 1 1 110px; }
+.sa-ligne__tva { flex: 0 0 auto; }
 .sa-total { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: flex-end; font-size: 0.88rem; margin-top: 6px; }
 .sa-total__general { font-size: 1rem; }
 .kpi-value { font-size: 1.25rem; font-weight: 700; color: var(--ink); margin-top: 4px; }

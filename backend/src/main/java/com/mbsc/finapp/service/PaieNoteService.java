@@ -80,6 +80,15 @@ public class PaieNoteService {
     @PreAuthorize("hasAnyRole('RESP_DRH', 'DFIN', 'ADMIN')")
     @Transactional(readOnly = true)
     public NotesPaieResponse etat(int mois, int annee) {
+        return etatInterne(mois, annee);
+    }
+
+    /**
+     * Même état, sans contrôle de rôle : réservé aux services qui posent leur propre contrôle (panneaux des
+     * cotisations à l'État du tableau de bord, {@code CotisationsEtatService}).
+     */
+    @Transactional(readOnly = true)
+    public NotesPaieResponse etatInterne(int mois, int annee) {
         List<BulletinPaie> bulletins = bulletinRepository.findByPeriode(mois, annee);
         List<BulletinPaie> valides = bulletins.stream().filter(b -> b.getStatut() == StatutBulletin.VALIDE).toList();
         long brouillons = bulletins.stream().filter(b -> b.getStatut() == StatutBulletin.BROUILLON).count();

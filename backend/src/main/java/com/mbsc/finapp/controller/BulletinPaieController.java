@@ -34,6 +34,7 @@ public class BulletinPaieController {
     private final DrhExcelService excelService;
     private final DeclarationSocialeService declarationService;
     private final PaieNoteService paieNoteService;
+    private final com.mbsc.finapp.service.CotisationsEtatService cotisationsEtatService;
 
     @GetMapping
     public List<BulletinPaieResponse> lister(@RequestParam Integer mois, @RequestParam Integer annee) {
@@ -120,6 +121,7 @@ public class BulletinPaieController {
     @PostMapping("/reglement/notes-impots/{organisme}")
     public NotesPaieResponse creerNoteImpot(@PathVariable OrganismePaie organisme,
                                             @RequestParam Integer mois, @RequestParam Integer annee) {
+        cotisationsEtatService.exigerModeCalcule(organisme);
         return paieNoteService.creerNoteImpot(mois, annee, organisme);
     }
 

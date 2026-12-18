@@ -1,5 +1,5 @@
 """Tutoriel du Directeur financier (DFIN). Captures : MBSC_MDP='…' python capturer.py contenu_dfin <identifiant DFIN>"""
-from commun import CIRCUIT_NOTE, NOTIFS, PIED, menu
+from commun import CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
 
 META = {
     'titre_html': 'Tutoriel DFIN M-FINAPP',
@@ -40,19 +40,21 @@ BARRE = [1245, 8, 191, 44]
 SECTIONS = [
   {
     'id': 'reperes', 'titre': 'Se repérer : le tableau de bord du DFIN',
-    'but': "Le tableau de bord résume la trésorerie, les notes qui attendent votre vérification, le résultat net et l'exécution du "
-           "budget. Le DFIN dispose en plus de la rubrique Comptabilité complète et d'un sélecteur d'exercice dans la barre du haut.",
+    'but': "Le tableau de bord résume la trésorerie, les notes qui attendent votre vérification, le résultat net, le solde de TVA, "
+           "l'exécution du budget et les impôts et cotisations sur salaires à payer à l'État. Le DFIN dispose en plus de la rubrique Comptabilité complète et d'un sélecteur d'exercice dans la barre du haut.",
     'figures': [
       {'id': 'f01', 'img': 'x01_tableau_bord', 'legende': 'Tableau de bord',
        'marques': [(1, menu(234), 'd', 50), (2, menu(316), 'd', 50), (3, menu(357), 'd', 50), (4, menu(475), 'd', 50),
-                   (5, [1001, 188, 415, 128], 'g', 40), (6, EXERCICE, 'b', 60), (7, BARRE, 'b', 90)],
+                   (5, ('À traiter par vous',), 'g', 40), (6, ('Solde net de TVA',), 'g', 40), (7, EXERCICE, 'b', 60), (8, BARRE, 'b', 40)],
        'etapes': [
          "Le menu : [1] <b>Notes de frais</b>, [2] <b>Trésorerie</b>, [3] <b>Budgets</b> et [4] la rubrique <b>Comptabilité</b> (plan comptable, pièces, grand livre et journaux, balance et états financiers, provisions, TVA, régularisations et clôture, éditions).",
          "[5] <b>À traiter par vous</b> : les notes soumises qui attendent votre vérification, et celles validées par le DA à transmettre à la trésorerie.",
-         "[6] Le <b>sélecteur d'exercice</b> : les états comptables portent sur l'exercice choisi.",
-         "[7] Affichage clair ou nuit, aide, messagerie, notifications et votre compte.",
+         "Dessous, le résultat net, puis [6] " + TUILE_TVA,
+         "[7] Le <b>sélecteur d'exercice</b> : les états comptables portent sur l'exercice choisi.",
+         "[8] Affichage clair ou nuit, aide, messagerie, notifications et votre compte.",
        ]},
     ],
+    'apres': panneaux_etat(lien_paie=True),
   },
   {
     'id': 'notes', 'titre': 'Vérifier les notes de frais',
@@ -217,8 +219,9 @@ SECTIONS = [
 CIRCUIT = CIRCUIT_NOTE
 
 NON_CAPTURE = [
+    NON_CAPTURE_PANNEAUX,
     ("Fiche d'une note à vérifier (Vérifier, Rejeter, Modifier les comptes, Transmettre à la trésorerie)",
-     "la base ne contient encore aucune note de frais : les actions sont décrites d'après l'écran de la note."),
+     "aucune note n'attendait la vérification du DFIN au moment des captures : les actions sont décrites d'après l'écran de la note."),
     ("Saisie d'un nouveau budget et vérification d'un budget du comptable",
      "aucun budget en brouillon ou à vérifier ; le seul budget est en exécution."),
     ("Comptabiliser une pièce en brouillon", "toutes les pièces existantes sont déjà comptabilisées."),

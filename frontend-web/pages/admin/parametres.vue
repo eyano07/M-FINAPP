@@ -93,6 +93,103 @@ async function charger() {
 }
 onMounted(charger)
 
+// ── Panneaux du tableau de bord : IPR, INSS (CNSS), INPP à payer à l'État ──
+// Chaque bascule est enregistrée aussitôt (PUT /admin/panneaux-cotisations), indépendamment du formulaire ci-dessus.
+type CleePanneau = 'ipr' | 'inss' | 'inpp'
+const PANNEAUX_COTISATIONS: { cle: CleePanneau, titre: string, detail: string }[] = [
+  { cle: 'ipr', titre: 'IPR', detail: "Impôt professionnel sur les rémunérations, versé à la DGI" },
+  { cle: 'inss', titre: 'INSS (CNSS)', detail: 'Cotisations sociales, parts salariale et patronale' },
+  { cle: 'inpp', titre: 'INPP', detail: 'Cotisation patronale de formation professionnelle' },
+]
+const panneaux = reactive<Record<CleePanneau, boolean>>({ ipr: true, inss: true, inpp: true })
+const panneauxCharges = ref(false)
+const panneauEnCours = ref<CleePanneau | null>(null)
+// Faux : le module DRH › Paie est désactivé, le tableau de bord n'affiche aucun de ces panneaux.
+const modulePaieActif = ref(true)
+type ReglagePanneaux = Record<CleePanneau, boolean> & { modulePaieActif: boolean }
+function appliquerPanneaux(r: ReglagePanneaux) {
+  panneaux.ipr = r.ipr
+  panneaux.inss = r.inss
+  panneaux.inpp = r.inpp
+  modulePaieActif.value = r.modulePaieActif
+}
+async function chargerPanneaux() {
+  try {
+    appliquerPanneaux(await api<ReglagePanneaux>('/admin/panneaux-cotisations'))
+    panneauxCharges.value = true
+  } catch (e: any) {
+    erreur.value = messageErreurApi(e, 'Impossible de charger l\'affichage des panneaux du tableau de bord.')
+  }
+}
+onMounted(chargerPanneaux)
+
+// ── Fiscalité fixe : montants mensuels IPR, INSS, INPP fixés par l'administrateur ──
+// Activée, les montants dus à l'État ne sont plus calculés depuis les bulletins de paie : chaque mois, à partir du
+// mois choisi, vaut le montant fixe de chaque institution (PUT /admin/fiscalite-fixe).
+interface FiscaliteFixe { actif: boolean, debutMois: number | null, debutAnnee: number | null, ipr: number | string, inss: number | string, inpp: number | string }
+const MOIS_FISCALITE = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
+  .map((title, i) => ({ title, value: i + 1 }))
+const ANNEES_FISCALITE = Array.from({ length: 12 }, (_, i) => new Date().getFullYear() - 10 + i)
+const MONTANTS_FISCALITE: { cle: 'ipr' | 'inss' | 'inpp', titre: string }[] = [
+  { cle: 'ipr', titre: 'IPR (DGI)' }, { cle: 'inss', titre: 'INSS (CNSS)' }, { cle: 'inpp', titre: 'INPP' },
+]
+const fiscalite = reactive<FiscaliteFixe>({ actif: false, debutMois: null, debutAnnee: null, ipr: 0, inss: 0, inpp: 0 })
+const fiscaliteChargee = ref(false)
+const fiscaliteEnCours = ref(false)
+async function chargerFiscalite() {
+  try {
+    Object.assign(fiscalite, await api<FiscaliteFixe>('/admin/fiscalite-fixe'))
+    fiscaliteChargee.value = true
+  } catch (e: any) {
+    erreur.value = messageErreurApi(e, 'Impossible de charger la fiscalité fixe.')
+  }
+}
+onMounted(chargerFiscalite)
+function basculerFiscalite(valeur: boolean | null) {
+  fiscalite.actif = !!valeur
+  // Par défaut, les montants fixes sont dus à partir du mois en cours.
+  if (fiscalite.actif && !fiscalite.debutMois) {
+    const d = new Date()
+    fiscalite.debutMois = d.getMonth() + 1
+    fiscalite.debutAnnee = d.getFullYear()
+  }
+}
+async function enregistrerFiscalite() {
+  fiscaliteEnCours.value = true
+  erreur.value = ''
+  succes.value = ''
+  try {
+    Object.assign(fiscalite, await api<FiscaliteFixe>('/admin/fiscalite-fixe', {
+      method: 'PUT',
+      body: { ...fiscalite, ipr: Number(fiscalite.ipr) || 0, inss: Number(fiscalite.inss) || 0, inpp: Number(fiscalite.inpp) || 0 },
+    }))
+    succes.value = fiscalite.actif
+      ? 'Fiscalité fixe enregistrée : les panneaux du tableau de bord utilisent désormais vos montants mensuels.'
+      : 'Fiscalité fixe désactivée : les montants dus à l\'État sont de nouveau calculés depuis les bulletins de paie.'
+  } catch (e: any) {
+    erreur.value = messageErreurApi(e, "La fiscalité fixe n'a pas été enregistrée.")
+  } finally {
+    fiscaliteEnCours.value = false
+  }
+}
+async function basculerPanneau(cle: CleePanneau, valeur: boolean | null) {
+  const precedent = panneaux[cle]
+  panneaux[cle] = !!valeur
+  panneauEnCours.value = cle
+  erreur.value = ''
+  succes.value = ''
+  try {
+    appliquerPanneaux(await api<ReglagePanneaux>('/admin/panneaux-cotisations', { method: 'PUT', body: { ...panneaux } }))
+    const t = PANNEAUX_COTISATIONS.find(p => p.cle === cle)?.titre
+    succes.value = `Panneau ${t} ${panneaux[cle] ? 'affiché' : 'masqué'} sur le tableau de bord.`
+  } catch (e: any) {
+    panneaux[cle] = precedent
+    erreur.value = messageErreurApi(e, "L'affichage du panneau n'a pas été enregistré.")
+  } finally {
+    panneauEnCours.value = null
+  }
+}
+
 async function enregistrer() {
   if (!form.nom.trim()) {
     erreur.value = 'Le nom de la société est obligatoire.'
@@ -364,6 +461,78 @@ async function onLogoChoisi(e: Event) {
         </p>
       </div>
 
+      <!-- ── Tableau de bord : cotisations à payer à l'État ───── -->
+      <div class="param-card">
+        <p class="param-card__title">
+          <v-icon icon="mdi-view-dashboard-outline" size="16" class="mr-2" />
+          Tableau de bord : impôts et cotisations sur salaires
+        </p>
+        <div v-if="!panneauxCharges" class="param-loading">
+          <v-progress-circular indeterminate color="primary" size="24" />
+        </div>
+        <div v-else class="param-panneaux">
+          <v-alert v-if="!modulePaieActif && !fiscalite.actif" type="info" variant="tonal" density="compact" rounded="lg" class="mb-2">
+            Le module DRH › Paie est désactivé : ces panneaux ne s'afficheront qu'une fois le module activé
+            (page Modules de l'administration), ou en mode fiscalité fixe (ci-dessous).
+          </v-alert>
+          <v-switch v-for="p in PANNEAUX_COTISATIONS" :key="p.cle" :model-value="panneaux[p.cle]" color="primary" inset
+            density="compact" hide-details :loading="panneauEnCours === p.cle" :disabled="panneauEnCours !== null"
+            @update:model-value="v => basculerPanneau(p.cle, v)">
+            <template #label>
+              <span class="param-panneau"><strong>{{ p.titre }}</strong><span>{{ p.detail }}</span></span>
+            </template>
+          </v-switch>
+        </div>
+        <p class="param-registre-hint">
+          Montants dus à l'État calculés depuis les bulletins de paie validés (ou fixés ci-dessous), et dettes non réglées
+          après l'échéance (le 15 du mois suivant). Visibles par le DFIN, le DA, le comptable, le DG, l'administrateur et le DRH.
+        </p>
+      </div>
+
+      <!-- ── Fiscalité fixe ────────────────────────────────────── -->
+      <div class="param-card">
+        <p class="param-card__title">
+          <v-icon icon="mdi-cash-lock" size="16" class="mr-2" />
+          Fiscalité fixe
+        </p>
+        <div v-if="!fiscaliteChargee" class="param-loading">
+          <v-progress-circular indeterminate color="primary" size="24" />
+        </div>
+        <div v-else class="param-fields">
+          <v-switch :model-value="fiscalite.actif" color="primary" inset density="compact" hide-details
+            @update:model-value="basculerFiscalite">
+            <template #label>
+              <span class="param-panneau"><strong>Mode fiscalité fixe</strong>
+                <span>L'IPR, l'INSS et l'INPP ne sont plus calculés : vous fixez le montant à payer chaque mois.</span></span>
+            </template>
+          </v-switch>
+          <template v-if="fiscalite.actif">
+            <div class="param-field">
+              <label class="param-label">Dû à partir de</label>
+              <div class="param-fiscalite-debut">
+                <v-select v-model="fiscalite.debutMois" :items="MOIS_FISCALITE" placeholder="Mois" hide-details="auto" />
+                <v-select v-model="fiscalite.debutAnnee" :items="ANNEES_FISCALITE" placeholder="Année" hide-details="auto" />
+              </div>
+            </div>
+            <div v-for="m in MONTANTS_FISCALITE" :key="m.cle" class="param-field">
+              <label class="param-label">{{ m.titre }} : montant mensuel</label>
+              <v-text-field v-model="fiscalite[m.cle]" type="number" min="0" step="0.01" prefix="$" suffix="USD / mois"
+                hide-details="auto" />
+            </div>
+          </template>
+          <v-btn color="primary" variant="flat" :loading="fiscaliteEnCours" prepend-icon="mdi-content-save-outline"
+            class="align-self-start" @click="enregistrerFiscalite">
+            Enregistrer la fiscalité fixe
+          </v-btn>
+        </div>
+        <p class="param-registre-hint">
+          Chaque mois se règle par une note de versement par institution (DGI, CNSS, INPP), créée depuis le panneau du
+          tableau de bord par le comptable ou le DRH, puis vérifiée par le DFIN, validée par le DA et payée par la caisse.
+          Les bulletins de paie restent calculés selon le code du travail. Un nouveau montant vaut pour les mois qui n'ont
+          pas encore de note.
+        </p>
+      </div>
+
       <!-- ── Logo ────────────────────────────────────────────── -->
       <div class="param-card">
         <p class="param-card__title">
@@ -598,6 +767,10 @@ async function onLogoChoisi(e: Event) {
 .param-hidden-input { display: none; }
 .param-logo-hint { font-size: 0.75rem; color: var(--ink-faint); margin: 10px 0 0; text-align: center; }
 .param-registre-hint { font-size: 0.75rem; color: var(--ink-faint); margin: 14px 0 0; }
+.param-panneaux { display: grid; gap: 6px; }
+.param-panneau { display: grid; line-height: 1.25; }
+.param-panneau span { font-size: 0.78rem; color: var(--ink-soft); }
+.param-fiscalite-debut { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
 
 /* ── Couleur de marque ───────────────────────────────────── */
 .param-color-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }

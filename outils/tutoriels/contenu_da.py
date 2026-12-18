@@ -1,5 +1,5 @@
 """Tutoriel du Directeur administratif (DA). Captures : MBSC_MDP='…' python capturer.py contenu_da <identifiant DA>"""
-from commun import BARRE_HAUT, CIRCUIT_NOTE, NOTIFS, PIED, menu
+from commun import BARRE_HAUT, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
 
 META = {
     'titre_html': 'Tutoriel DA M-FINAPP',
@@ -32,22 +32,25 @@ ETROITES = set()
 SECTIONS = [
   {
     'id': 'reperes', 'titre': 'Se repérer : le tableau de bord du DA',
-    'but': "Le tableau de bord résume la trésorerie disponible, les notes qui attendent votre décision, le résultat net et "
-           "l'exécution du budget. Le menu de gauche donne accès aux notes de frais, aux seuils de priorité, à la trésorerie, "
+    'but': "Le tableau de bord résume la trésorerie disponible, les notes qui attendent votre décision, le résultat net, le solde "
+           "de TVA, l'exécution du budget et les impôts et cotisations sur salaires à payer à l'État. Le menu de gauche donne accès aux notes de frais, aux seuils de priorité, à la trésorerie, "
            "aux budgets, puis aux rubriques Comptabilité, Logistique, Patrimoine et Transport, en consultation.",
     'figures': [
       {'id': 'f01', 'img': 'd01_tableau_bord', 'legende': 'Tableau de bord',
        'marques': [(1, menu(234), 'd', 50), (2, menu(275), 'd', 50), (3, menu(357), 'd', 50), (4, menu(398), 'd', 50),
-                   (5, [280, 187, 705, 418], 'b', 40), (6, [1001, 188, 415, 128], 'g', 40), (7, [1001, 488, 415, 117], 'g', 40),
-                   (8, ('Voir toutes les notes',), 'h', 40), (9, BARRE_HAUT, 'g', 260)],
+                   (5, ('Trésorerie disponible',), 'b', 40), (6, ('À traiter par vous',), 'g', 40), (7, ('Solde net de TVA',), 'g', 40),
+                   (8, ('Budget exécuté',), 'g', 40), (9, ('Voir toutes les notes',), 'h', 40), (10, BARRE_HAUT, 'b', 40)],
        'etapes': [
          "Le menu : [1] <b>Notes de frais</b>, [2] <b>Seuils de priorité</b>, [3] <b>Trésorerie</b> (journaux de caisse et de banque) et [4] <b>Budgets</b>. Plus bas, les rubriques Comptabilité, Logistique, Patrimoine et Transport se déplient d'un clic.",
          "[5] La <b>trésorerie disponible</b>, répartie entre la caisse et les banques.",
-         "[6] <b>À traiter par vous</b> : le nombre de notes qui attendent votre validation. [7] L'exécution du budget de l'année ; au-dessus, le résultat net.",
-         "[8] La liste <b>Notes à traiter</b> reprend ces notes ; <b>Voir toutes les notes</b> ouvre la page des notes de frais.",
-         "[9] En haut à droite : affichage clair ou nuit, aide, messagerie interne, notifications et votre compte.",
+         "[6] <b>À traiter par vous</b> : le nombre de notes qui attendent votre validation. Dessous, le résultat net.",
+         "[7] " + TUILE_TVA[0].upper() + TUILE_TVA[1:],
+         "[8] L'exécution du budget de l'année.",
+         "[9] La liste <b>Notes à traiter</b> reprend ces notes ; <b>Voir toutes les notes</b> ouvre la page des notes de frais.",
+         "[10] En haut à droite : affichage clair ou nuit, aide, messagerie interne, notifications et votre compte.",
        ]},
     ],
+    'apres': panneaux_etat(),
   },
   {
     'id': 'notes', 'titre': 'Valider les notes de frais',
@@ -204,8 +207,9 @@ SECTIONS = [
 CIRCUIT = CIRCUIT_NOTE
 
 NON_CAPTURE = [
+    NON_CAPTURE_PANNEAUX,
     ("Fiche d'une note à valider (Valider, Rejeter, Priorité, Observation)",
-     "la base ne contient encore aucune note de frais : les actions sont décrites d'après l'écran de la note."),
+     "aucune note n'attendait la décision du DA au moment des captures : les actions sont décrites d'après l'écran de la note."),
     ("Approbation d'un budget (Approuver / Rejeter)",
      "le seul budget (projet Kasompo) est déjà en exécution : les boutons n'apparaissent que sur un budget soumis."),
     ("Approbation d'un recul de verrou ou d'une clôture d'exercice", "aucune demande du DFIN en attente."),

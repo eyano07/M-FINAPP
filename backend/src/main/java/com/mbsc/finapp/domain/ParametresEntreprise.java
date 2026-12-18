@@ -88,6 +88,46 @@ public class ParametresEntreprise {
     private boolean assujettiTva = true;
 
     /**
+     * Panneaux du tableau de bord « cotisations à payer à l'État » (V177) : l'administrateur affiche ou masque
+     * chacun d'eux (voir {@code CotisationsEtatService}).
+     */
+    @Column(name = "panneau_ipr_visible", nullable = false)
+    @Builder.Default
+    private boolean panneauIprVisible = true;
+
+    @Column(name = "panneau_inss_visible", nullable = false)
+    @Builder.Default
+    private boolean panneauInssVisible = true;
+
+    @Column(name = "panneau_inpp_visible", nullable = false)
+    @Builder.Default
+    private boolean panneauInppVisible = true;
+
+    /**
+     * Mode « Fiscalité fixe » (V178) : les montants dus à l'État (IPR, INSS, INPP) ne sont plus calculés depuis les
+     * bulletins, mais fixés par l'administrateur, chaque mois à partir de {@link #fiscaliteFixeDebut} (premier jour du
+     * mois). Montants mensuels en devise de base (USD). Voir {@code CotisationsEtatService}.
+     */
+    @Column(name = "fiscalite_fixe", nullable = false)
+    @Builder.Default
+    private boolean fiscaliteFixe = false;
+
+    @Column(name = "fiscalite_fixe_debut")
+    private java.time.LocalDate fiscaliteFixeDebut;
+
+    @Column(name = "montant_fixe_ipr", nullable = false, precision = 18, scale = 2)
+    @Builder.Default
+    private java.math.BigDecimal montantFixeIpr = java.math.BigDecimal.ZERO;
+
+    @Column(name = "montant_fixe_inss", nullable = false, precision = 18, scale = 2)
+    @Builder.Default
+    private java.math.BigDecimal montantFixeInss = java.math.BigDecimal.ZERO;
+
+    @Column(name = "montant_fixe_inpp", nullable = false, precision = 18, scale = 2)
+    @Builder.Default
+    private java.math.BigDecimal montantFixeInpp = java.math.BigDecimal.ZERO;
+
+    /**
      * Renseignements de la liasse OHADA (page de garde, fiches R1 à R3), en JSON
      * ({@link com.mbsc.finapp.dto.parametrage.InformationsLiasse}) ; facultatifs (V140).
      */
