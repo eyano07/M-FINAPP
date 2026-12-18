@@ -1,11 +1,11 @@
 """Tutoriel du Directeur financier (DFIN). Captures : MBSC_MDP='…' python capturer.py contenu_dfin <identifiant DFIN>"""
-from commun import section_analyse_ventes, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
+from commun import section_analyse_ventes, VIREMENTS, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
 
 META = {
     'titre_html': 'Tutoriel DFIN M-FINAPP',
     'titre_couv': 'Le DFIN<br>dans M-FINAPP',
     'sous_titre': "Tutoriel illustré pour le Directeur financier : vérification des notes de frais, budgets, pièces comptables, "
-                  "états financiers, TVA, provisions et clôture.",
+                  "états financiers, TVA, provisions, clôture et charges des notes de frais.",
     'pied': PIED,
     'pied_page': 'Tutoriel DFIN',
     'compte': "Les captures ont été prises avec le compte du DFIN (rôle DFIN).",
@@ -18,7 +18,7 @@ CAPTURES = [
     {'nom': 'x03_budgets', 'url': '/budgets'},
     {'nom': 'x04_projets_a_budgeter', 'url': '/budgets/projets'},
     {'nom': 'x05_simulations', 'url': '/budgets/simulations'},
-    {'nom': 'x06_budget', 'url': '/budgets/14', 'attente': 7000},
+    {'nom': 'x06_budget', 'url': '/budgets/16', 'attente': 7000},
     {'nom': 'x07_pieces', 'url': '/comptabilite/pieces'},
     {'nom': 'x08_grand_livre', 'url': '/comptabilite/grand-livre'},
     {'nom': 'x09_balance', 'url': '/comptabilite/balance-verification'},
@@ -32,6 +32,8 @@ CAPTURES = [
     {'nom': 'x18_journal_caisse', 'url': '/caisse/journal'},
     {'nom': 'x19_notifications', 'url': '/dashboard', 'actions': [('bouton', 'Notifications')]},
     {'nom': 'x20_analyse_ventes', 'url': '/ventes/analyses', 'attente': 8000},
+    {'nom': 'x21_charges', 'url': '/admin/charges'},
+    {'nom': 'x22_nouvelle_charge', 'url': '/admin/charges', 'actions': [('bouton', 'Nouvelle charge'), ('attendre', 1500)]},
 ]
 
 ETROITES = set()
@@ -198,6 +200,31 @@ SECTIONS = [
        ]},
     ],
   },
+  {
+    'id': 'charges', 'titre': 'Charges des notes de frais',
+    'but': "Le DFIN (ou l'administrateur) prépare la liste des charges courantes : chacune porte un nom parlant et est reliée à un "
+           "compte de charge, ou à un sous-compte créé pour elle. Le comptable choisit ensuite la charge par son nom dans la note "
+           "de frais, sans connaître les comptes.",
+    'figures': [
+      {'id': 'f21', 'img': 'x21_charges', 'recadrage': (0, 0, 1440, 520), 'legende': 'Configuration › Charges des notes de frais',
+       'marques': [(1, ('Nouvelle charge',), 'b', 40)],
+       'etapes': [
+         "[1] <b>Nouvelle charge</b> ouvre la saisie (ci-dessous). Le tableau liste les charges avec leur compte et leur état ; <b>Modifier</b> et <b>Retirer</b> sont sur chaque ligne.",
+       ]},
+      {'id': 'f22', 'img': 'x22_nouvelle_charge', 'recadrage': (340, 100, 1100, 800), 'legende': 'Fenêtre « Nouvelle charge »',
+       'marques': [(1, ('Nom de la charge *',), 'g', 30), (2, ('Compte de charge *',), 'g', 30),
+                   (3, ('Créer un sous-compte dédié, au nom de la charge, sous ce compte',), 'g', 30),
+                   (4, ('Description (facultatif)',), 'g', 30), (5, ('Proposée dans les notes de frais',), 'g', 30)],
+       'etapes': [
+         "[1] Le <b>nom</b> que verra le comptable (ex. « Carburant groupe électrogène ») et [2] le <b>compte de charge</b> (un compte admis en décaissement).",
+         "[3] Cochez <b>Créer un sous-compte dédié</b> pour suivre la charge à part : l'application crée sous le compte choisi un sous-compte au nom de la charge.",
+         "[4] Une description facultative et [5] l'interrupteur <b>Proposée dans les notes de frais</b> pour l'afficher ou la masquer sans la supprimer.",
+       ]},
+    ],
+    'apres': [
+      "Dans la fenêtre « Nouvelle note de frais », chaque dépense propose alors un champ <b>Charge</b> : le comptable choisit la charge, le compte se remplit. Vous gardez la main pour corriger le compte à la vérification de la note.",
+    ],
+  },
   section_analyse_ventes('x20_analyse_ventes', 'f20'),
   {
     'id': 'notifications', 'titre': 'Trésorerie et notifications',
@@ -215,6 +242,7 @@ SECTIONS = [
          "[1] La cloche et le nombre de notifications non lues. [3] Par exemple, un <b>projet à budgéter</b> envoyé par la logistique : un clic l'ouvre. [2] <b>Tout marquer comme lu</b>.",
        ]},
     ],
+    'apres': [VIREMENTS],
   },
 ]
 

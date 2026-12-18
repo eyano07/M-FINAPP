@@ -1,5 +1,5 @@
 """Tutoriel du Directeur administratif (DA). Captures : MBSC_MDP='…' python capturer.py contenu_da <identifiant DA>"""
-from commun import section_analyse_ventes, BARRE_HAUT, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
+from commun import section_analyse_ventes, VIREMENTS, BARRE_HAUT, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
 
 META = {
     'titre_html': 'Tutoriel DA M-FINAPP',
@@ -203,6 +203,7 @@ SECTIONS = [
          "La <b>messagerie</b> (icône à bulles, à gauche de la cloche) ouvre le fil général, les groupes et les messages privés.",
        ]},
     ],
+    'apres': [VIREMENTS],
   },
 ]
 

@@ -10,7 +10,8 @@ def menu(y):
 BARRE_HAUT = [1240, 8, 196, 44]
 NOTIFS = [1360, 10, 40, 40]
 
-PIED = "Version 2.8 de l'application · captures du 4 décembre 2026, tableau de bord et analyse des ventes du 18 décembre 2026"
+PIED = ("Version 2.8 de l'application · captures du 4 décembre 2026, tableau de bord et analyse des ventes du 18 décembre 2026 ; "
+        "texte mis à jour le 18 décembre 2026 (ONEM, charges préconfigurées, virements banque ↔ caisse)")
 
 # Circuit d'une note de frais (décaissement), commun aux tutoriels DA, DFIN et Comptable.
 CIRCUIT_NOTE = {
@@ -47,27 +48,35 @@ TUILE_TVA = ("le <b>solde net de TVA</b> : la TVA collectée moins la TVA récup
 
 
 def panneaux_etat(lien_paie=False):
-    """Paragraphes sur les panneaux « À payer à l'État » (IPR, INSS, INPP) du tableau de bord, à placer après sa capture."""
+    """Paragraphes sur les panneaux « À payer à l'État » (IPR, INSS, INPP, ONEM) du tableau de bord, à placer après sa capture."""
     clic = (" Un clic sur un panneau ouvre le règlement de la paie (DRH › Bulletins de paie)." if lien_paie else "")
     return [
-        "<b>À payer à l'État.</b> Sous ces indicateurs, trois panneaux suivent l'<b>IPR</b> (DGI), l'<b>INSS</b> (CNSS) et "
-        "l'<b>INPP</b>. Chacun donne le montant restant à payer, calculé chaque mois depuis les bulletins de paie validés par le "
-        "DRH, puis le dernier mois de paie avec son montant, son état (à payer, note en circuit, payé) et son échéance : le 15 du "
-        "mois suivant." + clic,
+        "<b>À payer à l'État.</b> Sous ces indicateurs, quatre panneaux suivent l'<b>IPR</b> (DGI), l'<b>INSS</b> (CNSS), "
+        "l'<b>INPP</b> et l'<b>ONEM</b>, chacun avec le logo de son institution. Chacun donne le montant restant à payer, calculé "
+        "chaque mois depuis les bulletins de paie validés par le DRH, puis le dernier mois de paie avec son montant, son état (à "
+        "payer, note en circuit, payé) et son échéance : le 15 du mois suivant." + clic,
         "Un mois non payé après son échéance est une <b>dette en retard</b> : le panneau passe au rouge et indique le montant, le "
         "nombre de mois et le plus ancien mois impayé. Un mois n'est réglé qu'une fois sa note de versement payée par la caisse.",
         "<b>Fiscalité fixe.</b> Si l'administrateur active ce mode (Paramètres › Fiscalité fixe), les montants ne sont plus "
         "calculés depuis les bulletins : chaque mois, à partir du mois choisi, vaut le montant mensuel fixé pour chaque "
         "institution. Un clic sur un panneau liste alors les mois à payer ; le comptable (ou le DRH) y crée la <b>note de "
-        "versement</b> du mois, une par institution (DGI, CNSS, INPP), qui suit le circuit habituel jusqu'au paiement.",
+        "versement</b> du mois, une par institution (DGI, CNSS, INPP, ONEM), qui suit le circuit habituel jusqu'au paiement. "
+        "L'ONEM est imputé au compte 44281.",
         "L'administrateur affiche ou masque chaque panneau (Paramètres › Tableau de bord : impôts et cotisations sur salaires). "
         "En mode calculé, ils n'apparaissent que si le module DRH › Paie est actif.",
     ]
 
 
-NON_CAPTURE_PANNEAUX = ("Panneaux « À payer à l'État » (IPR, INSS, INPP) du tableau de bord",
-                        "le module DRH est désactivé dans la base des captures : les panneaux ne s'affichent pas. Ils sont "
-                        "décrits d'après l'écran.")
+NON_CAPTURE_PANNEAUX = ("Panneaux « À payer à l'État » (IPR, INSS, INPP, ONEM) du tableau de bord",
+                        "aucun bulletin de paie validé ni montant de fiscalité fixe dans la base des captures : les panneaux "
+                        "ne s'affichent pas. Ils sont décrits d'après l'écran.")
+
+
+# Virements internes du caissier (Caisse › Virement banque ↔ caisse), notifiés au DFIN, au comptable et au DA (18/12/2026).
+VIREMENTS = ("Le caissier peut aussi <b>approvisionner la caisse</b> depuis une banque (retrait) ou <b>verser en banque</b> le "
+             "surplus de la caisse, depuis la page Caisse (bouton « Banque ↔ caisse », avec le n° du chèque ou du bordereau). L'opération passe par le compte 585 (virements de fonds) : deux "
+             "écritures, banque et caisse, sont générées aussitôt. Le DFIN, le comptable et le DA en reçoivent une "
+             "notification (« Approvisionnement de la caisse » ou « Versement en banque ») avec le montant et les références.")
 
 
 def section_analyse_ventes(img, fig_id):

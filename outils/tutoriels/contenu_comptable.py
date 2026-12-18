@@ -1,5 +1,5 @@
 """Tutoriel du Comptable. Captures : MBSC_MDP='…' python capturer.py contenu_comptable <identifiant comptable>"""
-from commun import section_analyse_ventes, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
+from commun import section_analyse_ventes, VIREMENTS, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
 
 META = {
     'titre_html': 'Tutoriel Comptable M-FINAPP',
@@ -73,7 +73,7 @@ SECTIONS = [
                    (9, ('Enregistrer en brouillon',), 'h', 30), (10, ('Créer et soumettre',), 'd', 20)],
        'etapes': [
          "[1] L'<b>objet</b> de la note (obligatoire) et [2] la <b>devise</b> (FC ou USD). [3] Le <b>bénéficiaire</b> : la personne ou l'entité payée. Une description générale est facultative.",
-         "Pour chaque dépense : [5] le <b>montant</b>, [6] le <b>compte</b> d'imputation (le DFIN pourra le corriger) et [7] le <b>motif</b>. Cochez « Achat de marchandise » pour un achat destiné au stock. [4] <b>Ajouter une dépense</b> pour une autre ligne : une note peut en regrouper plusieurs.",
+         "Pour chaque dépense : [5] le <b>montant</b>, [6] le <b>compte</b> d'imputation (le DFIN pourra le corriger) et [7] le <b>motif</b>. Si le DFIN a préconfiguré des charges, un champ <b>Charge</b> apparaît au-dessus du compte : choisissez la charge par son nom (ex. « Carburant groupe électrogène ») et son compte se remplit, sans avoir à connaître le plan comptable. Cochez « Achat de marchandise » pour un achat destiné au stock. [4] <b>Ajouter une dépense</b> pour une autre ligne : une note peut en regrouper plusieurs.",
          "Le montant total se calcule en bas. [8] Joignez les <b>pièces justificatives</b> (PDF ou image, 20 Mo au plus) ou prenez une photo.",
          "[9] <b>Enregistrer en brouillon</b> pour la compléter plus tard, ou [10] <b>Créer et soumettre</b> : la note part chez le DFIN. Une dépense hors budget n'est jamais bloquée : elle part avec la mention « hors budget ».",
        ]},
@@ -195,6 +195,7 @@ SECTIONS = [
          "[2] <b>Tout marquer comme lu</b>. La messagerie (icône à bulles) est juste à gauche de la cloche.",
        ]},
     ],
+    'apres': [VIREMENTS],
   },
 ]
 
@@ -205,5 +206,7 @@ NON_CAPTURE = [
     ("Fiche d'une note (soumission, réduction et retour de fonds)",
      "aucune note du comptable n'était à ces étapes au moment des captures ; la note n'a pas été créée pour la capture, pour ne rien ajouter à la comptabilité."),
     ("Création du budget d'un projet", "aucun projet en attente : la seule liste de besoins (Kasompo) est déjà budgétée."),
+    ("Champ « Charge » de la note de frais",
+     "aucune charge n'était encore préconfigurée par le DFIN au moment des captures : le champ n'apparaît qu'une fois la liste remplie."),
     ("Annuler ou restaurer une pièce", "ces actions modifient la comptabilité : elles sont décrites d'après l'écran."),
 ]
