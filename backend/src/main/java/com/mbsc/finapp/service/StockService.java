@@ -107,7 +107,70 @@ public class StockService {
         }
         Article article = new Article();
         appliquerArticle(article, req);
+        ouvrirSousComptesArticle(article);
         return ArticleResponse.from(articleRepository.save(article));
+    }
+
+    /**
+     * Sous-comptes propres à une marchandise (18/12/2026) : à sa création, l'article reçoit un compte de ventes, de
+     * stock et d'achats à son nom, ouverts au premier numéro libre sous les comptes choisis (7011 → 70111 « Ventes :
+     * Souris », 3111 → 31111 « Stock : Souris », 6011 → 60111 « Achats : Souris »). Le compte de variation de stock
+     * (6031) reste commun. Un compte choisi qui est déjà le sous-compte d'un article ouvre le nouveau sous-compte à côté
+     * de lui, sous le même parent.
+     */
+    private void ouvrirSousComptesArticle(Article article) {
+        if (article.getType() != TypeArticle.MARCHANDISE) {
+            return;
+        }
+        article.setCompteProduit(sousCompteArticle(article.getCompteProduit(), "Ventes : ", article));
+        article.setCompteStock(sousCompteArticle(article.getCompteStock(), "Stock : ", article));
+        article.setCompteAchat(sousCompteArticle(article.getCompteAchat(), "Achats : ", article));
+    }
+
+    private CompteOHADA sousCompteArticle(CompteOHADA choisi, String prefixe, Article article) {
+        if (choisi == null) {
+            return null;
+        }
+        CompteOHADA parent = choisi.isManuel() && choisi.getParent() != null ? choisi.getParent() : choisi;
+        String libelle = libelleSousCompte(prefixe, article.getLibelle());
+        for (int rang = 1; rang <= 99_999; rang++) {
+            String numero = parent.getNumero() + rang;
+            if (compteRepository.existsByNumero(numero)) {
+                continue;
+            }
+            return compteRepository.save(CompteOHADA.builder()
+                .numero(numero)
+                .libelle(libelle)
+                .type(parent.getType())
+                .classe(parent.getClasse())
+                .parent(parent)
+                .manuel(true)
+                .imputable(true)
+                .actif(true)
+                .contenu("Sous-compte de " + parent.getNumero() + " « " + parent.getLibelle() + " », ouvert pour "
+                    + "l'article " + article.getCode() + " « " + article.getLibelle() + " ».")
+                .build());
+        }
+        throw new IllegalStateException("Plus de numéro libre sous " + parent.getNumero());
+    }
+
+    private static String libelleSousCompte(String prefixe, String libelleArticle) {
+        String libelle = prefixe + libelleArticle;
+        return libelle.length() > 200 ? libelle.substring(0, 200) : libelle;
+    }
+
+    /** L'intitulé des sous-comptes propres à l'article suit son libellé. */
+    private static void renommerSousComptesArticle(Article article) {
+        renommer(article.getCompteProduit(), "Ventes : ", article);
+        renommer(article.getCompteStock(), "Stock : ", article);
+        renommer(article.getCompteAchat(), "Achats : ", article);
+    }
+
+    private static void renommer(CompteOHADA compte, String prefixe, Article article) {
+        if (compte != null && compte.isManuel() && compte.getLibelle() != null && compte.getLibelle().startsWith(prefixe)
+                && compte.getContenu() != null && compte.getContenu().contains("l'article " + article.getCode() + " ")) {
+            compte.setLibelle(libelleSousCompte(prefixe, article.getLibelle()));
+        }
     }
 
     @PreAuthorize("hasAnyRole('LOGISTIQUE', 'DFIN', 'ADMIN')")
@@ -122,6 +185,7 @@ public class StockService {
             throw new IllegalArgumentException("Un article avec le code " + req.code() + " existe déjà");
         }
         appliquerArticle(article, req);
+        renommerSousComptesArticle(article);
         return ArticleResponse.from(articleRepository.save(article));
     }
 
