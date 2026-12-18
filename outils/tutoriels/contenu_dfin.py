@@ -135,7 +135,7 @@ SECTIONS = [
        'marques': [(1, ('GL par compte',), 'b', 30), (2, ('Livre-journal',), 'b', 30), (3, [305, 261, 345, 48], 'b', 30), (4, ('Consulter',), 'b', 30)],
        'etapes': [
          "Trois onglets : [1] le <b>grand livre par compte</b>, [2] le <b>livre-journal</b> et le journal des comptes.",
-         "[3] Choisissez le compte et la période, puis [4] <b>Consulter</b> : report à nouveau et solde progressif.",
+         "[3] Choisissez le compte et la période, puis [4] <b>Consulter</b> : report à nouveau et solde progressif. Le report à nouveau est le solde du compte au début de la période, reprise des à-nouveaux comprise (pièce « solde d'ouverture » du premier jour de l'exercice), comme la colonne « Soldes d'ouverture » de la balance ; les lignes ne montrent que les mouvements de la période.",
        ]},
       {'id': 'f09', 'img': 'x09_balance', 'recadrage': (0, 0, 1440, 640), 'legende': 'Balance et états financiers › Balance de vérification',
        'marques': [(1, ('Balance de vérification',), 'b', 30), (2, ('Compte de résultat',), 'b', 30), (3, ('Bilan',), 'b', 30),

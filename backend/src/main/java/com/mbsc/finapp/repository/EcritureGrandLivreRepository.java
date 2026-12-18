@@ -256,6 +256,44 @@ public interface EcritureGrandLivreRepository extends JpaRepository<EcritureGran
     Object[] soldeAnterieur(@Param("prefixe") String prefixe, @Param("du") LocalDate du);
 
     /**
+     * Report à nouveau du grand livre d'un compte, aligné sur la balance à 6 colonnes
+     * ({@link #soldesOuvertureParCompte}) : tout ce qui précède {@code du}, plus les pièces marquées « solde
+     * d'ouverture » (reprise des à-nouveaux) datées dans la période. Une reprise datée avant {@code du} n'est
+     * comptée qu'une fois (branches en OR). Retourne [totalDebit, totalCredit].
+     */
+    @Query("""
+        select coalesce(sum(e.debit), 0), coalesce(sum(e.credit), 0)
+        from EcritureGrandLivre e
+        join e.compte c
+        left join e.piece p
+        where c.numero like :prefixe%
+          and (e.dateEcriture < :du or (p.soldeOuverture = true and e.dateEcriture <= :au))
+          and (p is null or p.statut <> com.mbsc.finapp.domain.enums.StatutPiece.BROUILLON)
+    """)
+    Object[] reportANouveauAvecOuverture(@Param("prefixe") String prefixe, @Param("du") LocalDate du,
+                                         @Param("au") LocalDate au);
+
+    /**
+     * Lignes du grand livre d'un compte sur la période, hors reprise des à-nouveaux (déjà comptée dans le report :
+     * voir {@link #reportANouveauAvecOuverture}).
+     */
+    @Query("""
+        select e from EcritureGrandLivre e
+        join fetch e.compte c
+        left join fetch e.piece p
+        left join fetch e.transaction
+        where c.numero like :prefixe%
+          and e.dateEcriture >= :du
+          and e.dateEcriture <= :au
+          and (p is null or p.statut <> com.mbsc.finapp.domain.enums.StatutPiece.BROUILLON)
+          and (p is null or p.soldeOuverture = false)
+        order by e.dateEcriture asc, e.id asc
+    """)
+    List<EcritureGrandLivre> mouvementsGrandLivreParCompte(@Param("prefixe") String prefixe,
+                                                           @Param("du") LocalDate du,
+                                                           @Param("au") LocalDate au);
+
+    /**
      * Balance de vérification sur une période.
      * Retourne [numeroCompte, libelle, type, totalDebit, totalCredit].
      */

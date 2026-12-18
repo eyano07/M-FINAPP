@@ -786,7 +786,9 @@ public class ComptabiliteService {
         CompteOHADA compte = compteRepository.findByNumero(compteNumero)
             .orElseThrow(() -> RessourceIntrouvableException.of("CompteOHADA", compteNumero));
 
-        Object[] reportRow = ecritureRepository.soldeAnterieur(compteNumero, debut);
+        // Report à nouveau : antériorité + reprise des à-nouveaux de la période (pièces « solde d'ouverture »), comme
+        // la colonne « Soldes d'ouverture » de la balance ; ces pièces ne figurent donc pas dans les lignes (18/12/2026).
+        Object[] reportRow = ecritureRepository.reportANouveauAvecOuverture(compteNumero, debut, fin);
         // Selon la version de Spring Data, un agrégat mono-ligne peut arriver
         // sous forme de tableau imbriqué : on normalise.
         if (reportRow != null && reportRow.length == 1 && reportRow[0] instanceof Object[] inner) {
@@ -798,7 +800,7 @@ public class ComptabiliteService {
             ? (BigDecimal) reportRow[1] : BigDecimal.ZERO;
         BigDecimal reportSolde = soldeCompte(compte.getType(), reportDebit, reportCredit);
 
-        List<EcritureGrandLivre> ecritures = ecritureRepository.grandLivreParCompte(compteNumero, debut, fin);
+        List<EcritureGrandLivre> ecritures = ecritureRepository.mouvementsGrandLivreParCompte(compteNumero, debut, fin);
         BigDecimal soldeCourant = reportSolde;
         TypeCompte typeCompte = compte.getType();
         List<LigneGrandLivreResponse> lignes = new ArrayList<>();
