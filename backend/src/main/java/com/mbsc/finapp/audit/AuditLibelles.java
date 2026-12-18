@@ -311,7 +311,6 @@ public final class AuditLibelles {
         r("POST", "/drh/bulletins/{}/annuler", "Annulation d'un bulletin de paie");
         r("POST", "/drh/bulletins/simuler", "Simulation d'un bulletin de paie (rien n'est enregistré)");
         r("POST", "/drh/bulletins/cloturer", "Clôture d'une période de paie");
-        r("POST", "/drh/bulletins/comptabiliser", "Comptabilisation de la paie d'une période clôturée");
         r("POST", "/drh/bulletins/rouvrir", "Réouverture d'une période de paie");
         r("POST", "/drh/bulletins/demande-cloture", "Demande de clôture de la paie au DFIN");
         r("POST", "/drh/bulletins/demande-cloture/rejeter", "Rejet de la demande de clôture de la paie");

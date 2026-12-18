@@ -180,22 +180,10 @@ async function enregistrer() {
     <template v-else>
       <v-card class="classroom-card pa-5 mb-4">
         <div class="section-title">Comptabilisation de la paie</div>
-        <v-switch
-          v-model="form.comptabiliserPaie"
-          color="primary"
-          :disabled="!canWrite"
-          hide-details
-          class="mb-2"
-          label="Comptabilisation automatique de la paie"
-        />
-        <p v-if="form.comptabiliserPaie" class="text-caption text-medium-emphasis mb-2">
-          Activé : la clôture du mois par le DFIN écrit aussitôt la pièce de paie au journal PAIE, datée du dernier
-          jour du mois (charges de personnel, IPR, CNSS, INPP, ONEM et net à payer au compte de chaque agent).
-        </p>
-        <p v-else class="text-caption text-medium-emphasis mb-2">
-          Désactivé : la clôture du mois verrouille seulement les bulletins ; le DFIN comptabilise ensuite la paie
-          par le bouton « Comptabiliser la paie » de l'écran Bulletins de paie. À défaut, le paiement de la note de
-          paie écrit la pièce.
+        <p class="text-body-2 mb-2">
+          La paie est comptabilisée au paiement de la note de paie, à la date où le caissier la paie (caisse, banque
+          ou mobile money) : une pièce au journal PAIE avec les charges de personnel, l'IPR, la CNSS, l'INPP, l'ONEM et
+          le net à payer au compte de chaque agent. La clôture du mois par le DFIN verrouille seulement les bulletins.
         </p>
         <p class="text-body-2 mb-0">
           La note de paie règle ensuite les salaires nets (écran Bulletins de paie, « Règlement de la paie ») ;

@@ -96,7 +96,6 @@ const annee = ref(anneeDemandee > 2000 ? anneeDemandee : exerciceConsulte.enCons
 const loading = ref(false)
 const saving = ref(false)
 const clôturant = ref(false)
-const comptabilisant = ref(false)
 const exportEnCours = ref(false)
 const erreur = ref('')
 const succes = ref('')
@@ -346,10 +345,9 @@ async function cloturer() {
   erreur.value = ''
   try {
     const res = await api<Bulletin[]>('/drh/bulletins/cloturer', { method: 'POST', params: { mois: mois.value, annee: annee.value } })
-    // Mode de comptabilisation (Paramètres de paie) : la réponse dit si la pièce de paie a été écrite.
-    succes.value = res.some(b => b.pieceReference)
-      ? `${res.length} bulletin(s) clôturé(s) et paie constatée en comptabilité (journal de paie). La DRH peut créer la note de paie du mois.`
-      : `${res.length} bulletin(s) clôturé(s), sans écriture (comptabilisation manuelle) : comptabilisez la paie du mois par le bouton « Comptabiliser la paie ». La DRH peut créer la note de paie du mois.`
+    // La paie n'est plus comptabilisée à la clôture : la pièce est écrite au paiement de la note de paie,
+    // datée du jour où le caissier la paie.
+    succes.value = `${res.length} bulletin(s) clôturé(s). La DRH peut créer la note de paie du mois : la paie sera comptabilisée au paiement de la note, à la date du paiement.`
     await charger()
     await chargerDemande()
     await reglement.value?.charger()
@@ -357,37 +355,6 @@ async function cloturer() {
     erreur.value = messageErreurApi(e, 'Échec de la clôture.')
   } finally {
     clôturant.value = false
-  }
-}
-
-/**
- * Mode de comptabilisation manuel (audit DRH du 15/11/2026, D-01) : le DFIN écrit la pièce de paie d'un mois
- * clôturé au journal PAIE.
- */
-async function comptabiliser() {
-  const confirme = await dialogues.confirmer({
-    titre: `Comptabiliser la paie de ${MOIS[mois.value - 1]} ${annee.value} ?`,
-    message: [
-      `${aComptabiliser.value} bulletin(s) clôturé(s) seront constatés au journal PAIE, au dernier jour du mois :`
-        + ' charges de personnel, IPR, CNSS, INPP, ONEM et net à payer au compte de chaque agent.',
-      "La pièce ne s'annule ensuite qu'en rouvrant le mois.",
-    ],
-    bouton: 'Comptabiliser',
-    nature: 'attention',
-    icone: 'mdi-book-check-outline',
-  })
-  if (!confirme) return
-  comptabilisant.value = true
-  erreur.value = ''
-  try {
-    const res = await api<Bulletin[]>('/drh/bulletins/comptabiliser', { method: 'POST', params: { mois: mois.value, annee: annee.value } })
-    succes.value = `Paie de ${MOIS[mois.value - 1]} ${annee.value} comptabilisée : ${res.length} bulletin(s), pièce ${res[0]?.pieceReference ?? ''}.`
-    await charger()
-    await reglement.value?.charger()
-  } catch (e: any) {
-    erreur.value = messageErreurApi(e, 'Échec de la comptabilisation de la paie.')
-  } finally {
-    comptabilisant.value = false
   }
 }
 
@@ -416,12 +383,6 @@ const fmtFc = (v: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDig
 const reglement = ref<{ charger: () => Promise<void> } | null>(null)
 
 const validables = computed(() => bulletins.value.filter(b => b.statut === 'VALIDE' && !b.cloture).length)
-// Mois clôturé (tous les bulletins validés) dont des bulletins n'ont pas encore de pièce : mode manuel.
-const aComptabiliser = computed(() => {
-  const valides = bulletins.value.filter(b => b.statut === 'VALIDE')
-  if (!valides.length || valides.some(b => !b.cloture)) return 0
-  return valides.filter(b => !b.pieceReference).length
-})
 </script>
 
 <template>
@@ -436,15 +397,10 @@ const aComptabiliser = computed(() => {
           :loading="exportEnCours" :disabled="!bulletins.length" @click="exporterExcel">
           DEBOURS MBSC
         </v-btn>
-        <!-- La DRH saisit et valide les bulletins ; le DFIN clôture le mois, ce qui constate la paie en comptabilité
-             (audit SYSCOHADA du 10/11/2026, C-14). -->
+        <!-- La DRH saisit et valide les bulletins ; le DFIN clôture le mois (verrouillage). La paie est comptabilisée au paiement de la note de paie, à la date du paiement. -->
         <v-btn v-if="auth.hasRole('DFIN')" color="primary" variant="tonal" rounded="lg" prepend-icon="mdi-lock-check-outline"
           :loading="clôturant" :disabled="validables === 0" @click="cloturer">
           Clôturer la période ({{ validables }})
-        </v-btn>
-        <v-btn v-if="auth.hasRole('DFIN') && aComptabiliser > 0" color="primary" variant="flat" rounded="lg"
-          prepend-icon="mdi-book-check-outline" :loading="comptabilisant" @click="comptabiliser">
-          Comptabiliser la paie
         </v-btn>
         <v-btn v-if="auth.hasRole('DFIN') && demandeEnAttente" color="error" variant="tonal" rounded="lg"
           prepend-icon="mdi-close-octagon-outline" @click="Object.assign(rejet, { ouvert: true, motif: '' })">
@@ -514,7 +470,7 @@ const aComptabiliser = computed(() => {
         </template>
         <template #item.pieceReference="{ item }">
           <span v-if="item.pieceReference">{{ item.pieceReference }}</span>
-          <span v-else-if="item.cloture" class="text-medium-emphasis font-italic">Non comptabilisé</span>
+          <span v-else-if="item.cloture" class="text-medium-emphasis font-italic">Comptabilisé au paiement</span>
           <span v-else>—</span>
         </template>
         <template #item.actions="{ item }">

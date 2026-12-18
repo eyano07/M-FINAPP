@@ -184,14 +184,9 @@ public class ParametresPaie {
     private BigDecimal tauxMajorationHsFerie = BigDecimal.ONE;
 
     /**
-     * Mode de comptabilisation de la paie (audit DRH du 15/11/2026, D-01).
-     * Vrai (mode AUTOMATIQUE) : la clôture du mois par le DFIN écrit aussitôt
-     * la pièce de constatation de la paie au journal PAIE, datée du dernier jour
-     * du mois (voir {@code PaieNoteService.constaterALaCloture}). Faux (mode
-     * MANUEL) : la clôture verrouille seulement les bulletins ; le DFIN
-     * comptabilise ensuite le mois par l'action « Comptabiliser la paie »
-     * ({@code BulletinPaieService.comptabiliserPeriode}). À défaut, le paiement
-     * de la note de paie écrit la constatation ({@code PaieNoteService.apresPaiementInterne}).
+     * Ancien mode de comptabilisation de la paie (audit DRH du 15/11/2026, D-01), sans effet depuis le 18/12/2026 :
+     * la paie est comptabilisée au paiement de la note de paie, datée du jour du paiement
+     * ({@code PaieNoteService.apresPaiementInterne}). Conservé pour la compatibilité des paramètres.
      */
     @Column(name = "comptabiliser_paie", nullable = false)
     @Builder.Default

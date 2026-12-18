@@ -205,9 +205,8 @@ public class BulletinPaieService {
 
     /**
      * Clôture la paie d'un mois : verrouille les bulletins VALIDE (marque {@code dateCloture}). Refusée tant
-     * qu'un bulletin du mois est en brouillon. En mode de comptabilisation automatique
-     * ({@code ParametresPaie.comptabiliserPaie}), la clôture écrit aussi la constatation de la paie au journal
-     * PAIE ; en mode manuel, le DFIN la déclenche ensuite par {@link #comptabiliserPeriode}.
+     * qu'un bulletin du mois est en brouillon. La clôture n'écrit aucune pièce : la paie est comptabilisée au
+     * paiement de la note de paie, à la date de ce paiement ({@code PaieNoteService.apresPaiementInterne}).
      *
      * @return les bulletins effectivement clôturés
      */
@@ -234,47 +233,10 @@ public class BulletinPaieService {
             b.setDateCloture(maintenant);
             b.setCloturePar(dfin);
         });
-        // Audit SYSCOHADA du 10/11/2026, C-14 : la clôture du mois constate la paie (charges et dettes sociales et
-        // fiscales), au journal de paie, dès ce moment ; la DRH qui saisit et valide les bulletins ne clôture pas.
-        // Audit DRH du 15/11/2026, D-01 : seulement en mode automatique ; en mode manuel, la clôture verrouille
-        // les bulletins et le DFIN comptabilise ensuite le mois ({@link #comptabiliserPeriode}).
-        boolean automatique = parametresPaieService.get().isComptabiliserPaie();
-        if (automatique) {
-            paieNotes.constaterALaCloture(aClotures, mois, annee, dfin);
-        }
         demandesCloture.apresCloture(mois, annee, dfin);
-        log.info("Paie clôturée [periode={}/{}, bulletins={}, comptabilisation={}]", mois, annee, aClotures.size(),
-            automatique ? "automatique" : "manuelle");
+        log.info("Paie clôturée [periode={}/{}, bulletins={}]", mois, annee, aClotures.size());
         String drh = nomDrh();
         return aClotures.stream().map(b -> BulletinPaieResponse.from(b, drh)).toList();
-    }
-
-    /**
-     * Comptabilise la paie d'un mois clôturé en mode manuel (audit DRH du 15/11/2026, D-01) : écrit la pièce de
-     * constatation au journal PAIE pour les bulletins clôturés du mois qui n'ont encore aucune pièce, comme la
-     * clôture le fait en mode automatique. Refusée si le mois n'est pas clôturé ou s'il est déjà comptabilisé.
-     *
-     * @return les bulletins comptabilisés
-     */
-    @PreAuthorize("hasRole('DFIN')")
-    @Transactional
-    public List<BulletinPaieResponse> comptabiliserPeriode(Integer mois, Integer annee) {
-        List<BulletinPaie> valides = repository.findByPeriode(mois, annee).stream()
-            .filter(b -> b.getStatut() == StatutBulletin.VALIDE)
-            .toList();
-        if (valides.isEmpty() || valides.stream().anyMatch(b -> b.getDateCloture() == null)) {
-            throw new TransitionInvalideException("La paie de " + mois + "/" + annee + " n'est pas clôturée : "
-                + "clôturez d'abord le mois, puis comptabilisez-le.");
-        }
-        List<BulletinPaie> aComptabiliser = valides.stream().filter(b -> b.getPieceComptable() == null).toList();
-        if (aComptabiliser.isEmpty()) {
-            throw new TransitionInvalideException("La paie de " + mois + "/" + annee + " est déjà comptabilisée (pièce "
-                + valides.get(0).getPieceComptable().getReference() + ").");
-        }
-        paieNotes.constaterALaCloture(aComptabiliser, mois, annee, currentUser.requireUser());
-        log.info("Paie comptabilisée manuellement [periode={}/{}, bulletins={}]", mois, annee, aComptabiliser.size());
-        String drh = nomDrh();
-        return aComptabiliser.stream().map(b -> BulletinPaieResponse.from(b, drh)).toList();
     }
 
     /**

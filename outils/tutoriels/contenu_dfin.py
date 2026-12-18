@@ -249,6 +249,10 @@ SECTIONS = [
       "Tant que la demande est en attente, la DRH ne peut plus créer ni modifier de bulletin. Vous <b>clôturez la période</b> "
       "(la DRH est prévenue et crée la note de paie), ou vous cliquez sur <b>Rejeter la demande</b> en donnant un motif : "
       "la DRH est notifiée, corrige ses bulletins et redemande la clôture.",
+      "<b>Comptabilisation de la paie.</b> La clôture verrouille seulement les bulletins : elle n'écrit aucune pièce. "
+      "La paie est comptabilisée quand le caissier paie la note de paie (caisse, banque ou mobile money), par une pièce "
+      "au journal PAIE <b>datée du jour du paiement</b> (charges de personnel, IPR, CNSS, INPP, ONEM et net à payer de "
+      "chaque agent). Si la période de ce jour est déjà verrouillée, la pièce est datée du lendemain du verrou.",
     ],
   },
 ]
