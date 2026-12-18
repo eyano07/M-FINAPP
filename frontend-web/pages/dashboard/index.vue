@@ -63,6 +63,9 @@ interface PanneauCotisation { code: 'IPR' | 'CNSS' | 'INPP' | 'ONEM', titre: str
   montantFixe: boolean, montantMensuel: number | null }
 const ROLES_COTISATIONS = ['DFIN', 'DA', 'COMPTABLE', 'ADMIN', 'DG', 'RESP_DRH']
 const cotisations = ref<PanneauCotisation[]>([])
+// Logos des institutions (18/12/2026), servis depuis public/logos/organismes : l'IPR se paie à la DGI.
+const LOGOS_COTISATION: Record<string, string> = { IPR: '/logos/organismes/dgi.png', CNSS: '/logos/organismes/cnss.png',
+  INPP: '/logos/organismes/inpp.png', ONEM: '/logos/organismes/onem.png' }
 const ICONES_COTISATION: Record<string, string> = { IPR: 'mdi-bank-outline', CNSS: 'mdi-shield-account-outline', INPP: 'mdi-school-outline', ONEM: 'mdi-briefcase-account-outline' }
 const STATUTS_COTISATION: Record<PeriodeCotisation['statut'], string> = {
   PAYE: 'payé', EN_PAIEMENT: 'note en circuit', A_PAYER: 'à payer', NEANT: 'rien à payer' }
@@ -576,7 +579,8 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
           :class="['tile', 'tile--cotis', { 'tile--dette': p.montantEnRetard > 0, 'tile--solde': p.resteAPayer <= 0 }]"
           @click="ouvrirPanneau(p)">
           <span class="tile__label">
-            <span class="tile__pastille"><v-icon :icon="ICONES_COTISATION[p.code]" size="16" /></span>{{ p.titre }}
+            <span v-if="LOGOS_COTISATION[p.code]" class="cotis__logo"><img :src="LOGOS_COTISATION[p.code]" :alt="p.organisme" /></span>
+            <span v-else class="tile__pastille"><v-icon :icon="ICONES_COTISATION[p.code]" size="16" /></span>{{ p.titre }}
           </span>
           <span class="tile__value">{{ fmtUSD(p.resteAPayer) }}</span>
           <span class="tile__hint">
@@ -601,7 +605,8 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
     <v-dialog :model-value="!!panneauDetail" max-width="640" @update:model-value="v => { if (!v) panneauOuvert = null }">
       <v-card v-if="panneauDetail" rounded="xl">
         <v-card-title class="d-flex align-center ga-2 pt-5 px-6">
-          <v-icon :icon="ICONES_COTISATION[panneauDetail.code]" size="20" />
+          <span v-if="LOGOS_COTISATION[panneauDetail.code]" class="cotis__logo cotis__logo--petit"><img :src="LOGOS_COTISATION[panneauDetail.code]" :alt="panneauDetail.organisme" /></span>
+          <v-icon v-else :icon="ICONES_COTISATION[panneauDetail.code]" size="20" />
           {{ panneauDetail.titre }} — mois à payer
         </v-card-title>
         <v-card-subtitle class="px-6">
@@ -873,6 +878,10 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
 .tile--tva { --accent: var(--violet); }
 /* ── Impôts et cotisations sur salaires à payer à l'État ── */
 .cotis { margin: -20px 0 48px; }
+.cotis__logo { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 40px; padding: 3px 5px;
+  margin-right: 10px; border-radius: 10px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .08); flex-shrink: 0; }
+.cotis__logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.cotis__logo--petit { width: 48px; height: 30px; margin-right: 6px; }
 .cotis__grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .tile--cotis { --accent: var(--indigo); }
 .tile--cotis.tile--solde { --accent: var(--emeraude); }
