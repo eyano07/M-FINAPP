@@ -76,6 +76,17 @@ const dateCourte = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateStri
 const LienNuxt = resolveComponent('NuxtLink')
 const lienCotisations = computed(() => auth.hasAnyRole(['RESP_DRH', 'DFIN', 'ADMIN']) ? '/drh/bulletins' : null)
 const plusAncienRetard = (p: PanneauCotisation) => p.impayes.find(i => i.enRetard)
+// Carte « Total des débours » (18/12/2026) : la somme des panneaux affichés (IPR, INSS, INPP, ONEM).
+const totalDebours = computed(() => {
+  const somme = (f: (p: PanneauCotisation) => number) => cotisations.value.reduce((t, p) => t + (Number(f(p)) || 0), 0)
+  return {
+    reste: somme(p => p.resteAPayer),
+    retard: somme(p => p.montantEnRetard),
+    institutionsEnRetard: cotisations.value.filter(p => p.montantEnRetard > 0).length,
+    noms: cotisations.value.map(p => p.code === 'CNSS' ? 'INSS' : p.code),
+  }
+})
+const listeNoms = (noms: string[]) => noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}` : noms.join('')
 // Mode « Fiscalité fixe » : un clic sur un panneau ouvre ses mois à payer ; le comptable, le DRH ou l'administrateur
 // y crée la note de versement du mois (une par institution), qui suit ensuite le circuit DFIN → DA → caisse.
 const modeFiscaliteFixe = computed(() => cotisations.value.some(p => p.montantFixe))
@@ -598,6 +609,21 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
             {{ p.organisme }}<template v-if="p.montantFixe"> · montant fixe {{ fmtUSD(p.montantMensuel || 0) }} / mois</template>
           </span>
         </component>
+        <component :is="!modeFiscaliteFixe && lienCotisations ? LienNuxt : 'div'"
+          :to="!modeFiscaliteFixe && lienCotisations ? lienCotisations : undefined"
+          :class="['tile', 'tile--cotis', 'tile--total', { 'tile--dette': totalDebours.retard > 0, 'tile--solde': totalDebours.reste <= 0 }]">
+          <span class="tile__label">
+            <span class="tile__pastille"><v-icon icon="mdi-sigma" size="16" /></span>Total des débours
+          </span>
+          <span class="tile__value">{{ fmtUSD(totalDebours.reste) }}</span>
+          <span class="tile__hint">Reste à payer à l'État : {{ listeNoms(totalDebours.noms) }}</span>
+          <span v-if="totalDebours.retard > 0" class="cotis__dette">
+            <v-icon icon="mdi-alert-circle-outline" size="16" />
+            <span>Dette en retard : {{ fmtUSD(totalDebours.retard) }} — {{ totalDebours.institutionsEnRetard }} institution{{ totalDebours.institutionsEnRetard > 1 ? 's' : '' }}</span>
+          </span>
+          <span v-else class="cotis__ok"><v-icon icon="mdi-check-circle-outline" size="16" />Aucune dette en retard</span>
+          <span class="cotis__organisme">Somme des {{ cotisations.length }} panneau{{ cotisations.length > 1 ? 'x' : '' }}</span>
+        </component>
       </div>
     </section>
 
@@ -885,6 +911,8 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
 .cotis__grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .tile--cotis { --accent: var(--indigo); }
 .tile--cotis.tile--solde { --accent: var(--emeraude); }
+.tile--total { --accent: var(--violet); border-width: 2px; }
+.tile--total .tile__value { font-weight: 800; }
 .tile--cotis.tile--dette { --accent: var(--corail); border-color: color-mix(in srgb, var(--corail) 45%, var(--verre-bord)); }
 .cotis__dette, .cotis__ok { position: relative; display: flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 600; }
 .cotis__dette { color: #b42318; }
