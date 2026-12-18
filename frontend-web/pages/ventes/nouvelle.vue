@@ -224,6 +224,46 @@ const contientMarchandise = computed(() =>
     return !!t && t !== 'SERVICE'
   }))
 
+// ── Catalogue (18/12/2026) : tous les articles et services à vendre, sélection d'un ou plusieurs ─────────────
+const rechercheCatalogue = ref('')
+const filtreCatalogue = ref<'TOUS' | 'ARTICLES' | 'SERVICES'>('TOUS')
+const selectionCatalogue = ref<number[]>([])
+const catalogueAffiche = computed(() => {
+  const q = rechercheCatalogue.value.trim().toLowerCase()
+  return articles.value
+    .filter(a => filtreCatalogue.value === 'TOUS' || (filtreCatalogue.value === 'SERVICES') === (a.type === 'SERVICE'))
+    .filter(a => !q || `${a.code} ${a.libelle}`.toLowerCase().includes(q))
+    .sort((x, y) => x.libelle.localeCompare(y.libelle, 'fr'))
+})
+/** Stock de l'article dans l'entrepôt de sortie choisi (null : service, ou entrepôt pas encore choisi). */
+function stockCatalogue(a: Article): number | null {
+  if (a.type === 'SERVICE' || !form.entrepotId) return null
+  return stock.value.filter(s => s.articleId === a.id && s.entrepotId === form.entrepotId).reduce((t, s) => t + s.quantite, 0)
+}
+function basculerSelection(id: number) {
+  const i = selectionCatalogue.value.indexOf(id)
+  if (i >= 0) selectionCatalogue.value.splice(i, 1)
+  else selectionCatalogue.value.push(id)
+}
+/** Ajoute les articles cochés à la vente : quantité + 1 s'il est déjà sur une ligne, sinon une nouvelle ligne au prix catalogue. */
+function ajouterSelection() {
+  for (const id of selectionCatalogue.value) {
+    const existante = form.lignes.findIndex(l => l.articleId === id)
+    if (existante >= 0 && !estMinerais(id)) {
+      form.lignes[existante].quantite = (Number(form.lignes[existante].quantite) || 0) + 1
+      continue
+    }
+    let i = form.lignes.findIndex(l => l.articleId == null)
+    if (i < 0) {
+      form.lignes.push({ articleId: null, quantite: 1, prixUnitaire: null, camionId: null })
+      i = form.lignes.length - 1
+    }
+    form.lignes[i].quantite = 1
+    onArticleSelect(i, id)
+  }
+  selectionCatalogue.value = []
+}
+
 function ajouterLigne() {
   form.lignes.push({ articleId: null, quantite: 1, prixUnitaire: null, camionId: null })
 }
@@ -710,6 +750,38 @@ const contreValeur = computed(() => {
       </template>
     </v-card>
 
+    <!-- ── Catalogue : articles et services à vendre, sélection multiple ── -->
+    <v-card v-if="articles.length" class="classroom-card pa-6 mb-4 vn-catalogue">
+      <div class="d-flex align-center flex-wrap ga-3 mb-3">
+        <p class="vn-section mb-0">Catalogue ({{ catalogueAffiche.length }})</p>
+        <v-btn-toggle v-model="filtreCatalogue" mandatory density="compact" variant="outlined" color="primary" divided>
+          <v-btn value="TOUS" size="small">Tous</v-btn>
+          <v-btn value="ARTICLES" size="small">Articles</v-btn>
+          <v-btn value="SERVICES" size="small">Services</v-btn>
+        </v-btn-toggle>
+        <v-text-field v-model="rechercheCatalogue" placeholder="Rechercher (nom ou code)" prepend-inner-icon="mdi-magnify"
+          density="compact" variant="outlined" rounded="lg" hide-details clearable class="vn-catalogue__recherche" />
+        <v-spacer />
+        <v-btn color="primary" variant="flat" rounded="lg" prepend-icon="mdi-cart-plus" :disabled="!selectionCatalogue.length"
+          @click="ajouterSelection">
+          Ajouter à la vente{{ selectionCatalogue.length ? ` (${selectionCatalogue.length})` : '' }}
+        </v-btn>
+      </div>
+      <div class="vn-catalogue__grille">
+        <button v-for="a in catalogueAffiche" :key="a.id" type="button" class="vn-tuile"
+          :class="{ 'vn-tuile--choisie': selectionCatalogue.includes(a.id), 'vn-tuile--vide': stockCatalogue(a) === 0 }"
+          :aria-pressed="selectionCatalogue.includes(a.id)" @click="basculerSelection(a.id)">
+          <v-icon class="vn-tuile__coche" :icon="selectionCatalogue.includes(a.id) ? 'mdi-checkbox-marked-circle' : 'mdi-checkbox-blank-circle-outline'" size="20" />
+          <v-icon class="vn-tuile__type" :icon="a.type === 'SERVICE' ? 'mdi-room-service-outline' : 'mdi-package-variant-closed'" size="22" />
+          <span class="vn-tuile__nom">{{ a.libelle }}</span>
+          <span class="vn-tuile__code">{{ a.code }}{{ a.type === 'SERVICE' ? ' · service' : '' }}</span>
+          <span class="vn-tuile__prix">{{ prixCatalogue(a) != null ? `${fmtMontant(prixCatalogue(a)!)} ${form.devise === 'USD' ? 'USD' : 'FC'}` : 'Prix à saisir' }}</span>
+          <span v-if="stockCatalogue(a) != null" class="vn-tuile__stock">Stock : {{ stockCatalogue(a) }}</span>
+        </button>
+        <p v-if="!catalogueAffiche.length" class="text-medium-emphasis mb-0">Aucun article ne correspond à la recherche.</p>
+      </div>
+    </v-card>
+
     <!-- ── Lignes + pavé numérique ─────────────────────────── -->
     <div :class="['vn-saisie', { 'vn-saisie--sans-pave': !paveVisible }]">
     <v-card class="classroom-card pa-6 mb-4 vn-saisie__lignes">
@@ -980,6 +1052,24 @@ const contreValeur = computed(() => {
 </template>
 
 <style scoped>
+/* Catalogue de vente (18/12/2026) */
+.vn-catalogue__recherche { max-width: 280px; min-width: 180px; }
+.vn-catalogue__grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px;
+  max-height: 360px; overflow-y: auto; padding: 2px; }
+.vn-tuile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  padding: 12px; border-radius: 14px; border: 1px solid var(--hairline); background: var(--surface); cursor: pointer;
+  transition: border-color .15s, box-shadow .15s, transform .1s; color: inherit; font: inherit; }
+.vn-tuile:hover { border-color: var(--color-primary); }
+.vn-tuile:active { transform: scale(.98); }
+.vn-tuile--choisie { border-color: var(--color-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--surface)); }
+.vn-tuile--vide { opacity: .6; }
+.vn-tuile__coche { position: absolute; top: 8px; right: 8px; color: var(--color-primary); }
+.vn-tuile__type { color: var(--color-primary); margin-bottom: 4px; }
+.vn-tuile__nom { font-weight: 600; line-height: 1.25; padding-right: 18px; }
+.vn-tuile__code { font-size: 12px; color: var(--ink-faint, #6b7a72); }
+.vn-tuile__prix { margin-top: 4px; font-weight: 700; }
+.vn-tuile__stock { font-size: 12px; color: var(--ink-faint, #6b7a72); }
 .vn-page { max-width: 1100px; margin: 0 auto; padding-bottom: 48px; }
 .vn-taux {
   font-size: 0.78rem;
