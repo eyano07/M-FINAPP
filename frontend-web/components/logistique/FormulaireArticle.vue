@@ -266,7 +266,8 @@ const fc = (usd: number | null) => new Intl.NumberFormat('fr-FR').format(Math.ro
         <p v-if="!estConsommable" class="text-caption text-medium-emphasis mb-3">
           <v-icon icon="mdi-auto-fix" size="14" class="mr-1" />Comptes attribués automatiquement :
           <template v-if="estService">vente 7061.</template>
-          <template v-else>stock 3111, variation de stock 6031, achat 6011, vente 7011.</template>
+          <template v-else>à la création, un sous-compte au nom de l'article est ouvert pour la vente (sous 7011 : 70111…),
+            le stock (sous 3111 : 31111…) et l'achat (sous 6011 : 60111…) ; variation de stock 6031.</template>
         </p>
 
         <v-switch v-model="form.actif" label="Actif" color="primary" hide-details />
