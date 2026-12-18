@@ -114,8 +114,8 @@ public class Employe {
     private String compteRemuneration;
 
     /**
-     * Compte du prêt consenti à l'agent (272…, choisi sur la fiche), crédité par la retenue de prêt de ses
-     * bulletins (audit DRH du 15/11/2026, D-03). Facultatif : à défaut, la retenue va en 2728.
+     * Compte de prêt de l'agent (27281, 27282…), ouvert automatiquement sous 2728 à l'enregistrement de la fiche ;
+     * crédité par la retenue de prêt de ses bulletins (audit DRH du 15/11/2026, D-03). À défaut, la retenue va en 2728.
      */
     @Column(name = "compte_pret", length = 20)
     private String comptePret;

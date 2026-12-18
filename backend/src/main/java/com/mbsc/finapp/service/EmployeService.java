@@ -71,9 +71,10 @@ public class EmployeService {
         appliquer(e, req);
         e.setCompteRemuneration(ouvrirCompte(e.getNomComplet()).getNumero());
         e.setCompteAvance(ouvrirCompteAvance(e.getNomComplet()).getNumero());
+        e.setComptePret(ouvrirComptePret(e.getNomComplet()).getNumero());
         e = repository.save(e);
-        log.info("Employé créé [matricule={}, nom={}, compte={}, avances={}]", e.getMatricule(), e.getNomComplet(),
-            e.getCompteRemuneration(), e.getCompteAvance());
+        log.info("Employé créé [matricule={}, nom={}, compte={}, avances={}, prêts={}]", e.getMatricule(),
+            e.getNomComplet(), e.getCompteRemuneration(), e.getCompteAvance(), e.getComptePret());
         return EmployeResponse.from(e);
     }
 
@@ -97,6 +98,14 @@ public class EmployeService {
             compteRepository.findByNumero(e.getCompteAvance())
                 .filter(c -> c.getParent() != null && COMPTE_AVANCES.equals(c.getParent().getNumero()))
                 .ifPresent(c -> c.setLibelle(libelleCompteAvance(e.getNomComplet())));
+        }
+        // Même règle pour le compte de prêt (ouvert automatiquement depuis le 18/12/2026).
+        if (e.getComptePret() == null) {
+            e.setComptePret(ouvrirComptePret(e.getNomComplet()).getNumero());
+        } else {
+            compteRepository.findByNumero(e.getComptePret())
+                .filter(c -> c.getParent() != null && COMPTE_PRETS.equals(c.getParent().getNumero()))
+                .ifPresent(c -> c.setLibelle(libelleComptePret(e.getNomComplet())));
         }
         log.info("Employé modifié [matricule={}]", e.getMatricule());
         return EmployeResponse.from(e);
@@ -143,7 +152,6 @@ public class EmployeService {
         e.setConforme(req.conforme());
         e.setSuperviseur(req.superviseur());
         e.setExpatrie(req.expatrie());
-        e.setComptePret(comptePret(req.comptePret()));
     }
 
     /** Collectif sous lequel s'ouvrent les comptes de rémunérations dues des agents. */
@@ -166,12 +174,18 @@ public class EmployeService {
                 + "par la retenue de l'avance sur son bulletin.");
     }
 
+    /** Ouvre le compte de prêt de l'agent au premier numéro libre sous 2728 (27281, 27282…). */
+    private CompteOHADA ouvrirComptePret(String nom) {
+        return ouvrirSousCompte(COMPTE_PRETS, "Autres prêts au personnel", libelleComptePret(nom),
+            "ouvert pour l'agent « " + nom + " » : débité par la note de frais qui lui verse un prêt, crédité "
+                + "par la retenue de prêt sur ses bulletins.");
+    }
+
     /** Sous-compte au premier numéro libre : numéro du collectif suivi du rang, sans point ni zéro. */
     private CompteOHADA ouvrirSousCompte(String numeroCollectif, String intituleCollectif, String libelle,
                                          String usage) {
         CompteOHADA collectif = compteRepository.findByNumero(numeroCollectif)
-            .orElseThrow(() -> new TransitionInvalideException("Le compte " + numeroCollectif
-                + " (" + intituleCollectif + ") manque au plan comptable : impossible d'ouvrir le compte de l'agent."));
+            .orElseGet(() -> recreerCollectif(numeroCollectif, intituleCollectif));
         for (int rang = 1; rang <= 99_999; rang++) {
             String numero = numeroCollectif + rang;
             if (compteRepository.existsByNumero(numero)) {
@@ -197,32 +211,42 @@ public class EmployeService {
         return libelle.length() > 200 ? libelle.substring(0, 200) : libelle;
     }
 
+    /**
+     * Collectif absent du plan comptable (supprimé avec les comptes créés à la main, comme 42211) : recréé sous son
+     * compte parent (le numéro sans son dernier chiffre, 4221 pour 42211), pour que la fiche de l'agent s'enregistre.
+     */
+    private CompteOHADA recreerCollectif(String numeroCollectif, String intituleCollectif) {
+        String numeroParent = numeroCollectif.substring(0, numeroCollectif.length() - 1);
+        CompteOHADA parent = compteRepository.findByNumero(numeroParent)
+            .orElseThrow(() -> new TransitionInvalideException("Les comptes " + numeroCollectif + " et "
+                + numeroParent + " manquent au plan comptable : impossible d'ouvrir le compte de l'agent."));
+        log.info("Collectif {} recréé sous {} pour les comptes des agents", numeroCollectif, numeroParent);
+        return compteRepository.save(CompteOHADA.builder()
+            .numero(numeroCollectif)
+            .libelle(intituleCollectif)
+            .type(parent.getType())
+            .classe(parent.getClasse())
+            .parent(parent)
+            .manuel(true)
+            .imputable(true)
+            .actif(true)
+            .contenu("Sous-compte de " + numeroParent + " « " + parent.getLibelle() + " », collectif des comptes "
+                + "ouverts automatiquement pour chaque agent.")
+            .build());
+    }
+
+    private static String libelleComptePret(String nom) {
+        String libelle = "Prêts : " + nom;
+        return libelle.length() > 200 ? libelle.substring(0, 200) : libelle;
+    }
+
     private static String libelleCompteAvance(String nom) {
         String libelle = "Avances : " + nom;
         return libelle.length() > 200 ? libelle.substring(0, 200) : libelle;
     }
 
-    /** Compte de prêt saisi sur la fiche : facultatif, sinon un compte 272… existant et imputable. */
-    private String comptePret(String saisi) {
-        if (!StringUtils.hasText(saisi)) {
-            return null;
-        }
-        String numero = saisi.trim();
-        CompteOHADA compte = compteRepository.findByNumero(numero)
-            .orElseThrow(() -> new IllegalArgumentException("Compte de prêt introuvable : " + numero + "."));
-        if (!numero.startsWith(COMPTE_PRETS)) {
-            throw new IllegalArgumentException("Le compte de prêt de l'agent doit être un compte " + COMPTE_PRETS
-                + "… « Prêts au personnel » (compte choisi : " + numero + ").");
-        }
-        if (!compte.isImputable()) {
-            throw new IllegalArgumentException("Le compte " + numero + " n'est pas imputable : choisissez un "
-                + "sous-compte de détail.");
-        }
-        return numero;
-    }
-
-    /** Racine des prêts au personnel (SYSCOHADA). */
-    private static final String COMPTE_PRETS = "272";
+    /** Collectif sous lequel s'ouvrent les comptes de prêt des agents (27281, 27282…). */
+    static final String COMPTE_PRETS = PaieComptabilisationService.COMPTE_PRET_PAR_DEFAUT;
 
     private String genererMatricule() {
         int suivant = repository.dernierSuffixeMatricule() + 1;

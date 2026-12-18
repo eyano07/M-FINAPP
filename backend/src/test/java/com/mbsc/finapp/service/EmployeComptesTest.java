@@ -15,7 +15,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -35,10 +34,14 @@ class EmployeComptesTest {
     private final CompteOHADA avances = CompteOHADA.builder().id(2L).numero("4211")
         .libelle("Personnel, avances").type(TypeCompte.ACTIF).classe(4).build();
 
+    private final CompteOHADA prets = CompteOHADA.builder().id(3L).numero("2728")
+        .libelle("Autres prêts (frais d'études)").type(TypeCompte.ACTIF).classe(2).build();
+
     EmployeComptesTest() {
         when(comptes.findByNumero("42211")).thenReturn(Optional.of(collectif));
         when(comptes.findByNumero("4211")).thenReturn(Optional.of(avances));
-        Set<String> pris = Set.of("422111", "422112", "42111");
+        when(comptes.findByNumero("2728")).thenReturn(Optional.of(prets));
+        Set<String> pris = Set.of("422111", "422112", "42111", "27281");
         when(comptes.existsByNumero(anyString())).thenAnswer(i -> pris.contains(i.<String>getArgument(0)));
         when(comptes.save(any(CompteOHADA.class))).thenAnswer(i -> i.getArgument(0));
         when(employes.save(any(Employe.class))).thenAnswer(i -> i.getArgument(0));
@@ -55,7 +58,7 @@ class EmployeComptesTest {
 
         assertThat(r.compteRemuneration()).isEqualTo("422113");
         ArgumentCaptor<CompteOHADA> compte = ArgumentCaptor.forClass(CompteOHADA.class);
-        verify(comptes, org.mockito.Mockito.times(2)).save(compte.capture());
+        verify(comptes, org.mockito.Mockito.times(3)).save(compte.capture());
         CompteOHADA c = compte.getAllValues().get(0);
         assertThat(c.getLibelle()).isEqualTo("Rémunérations dues : Jean Kabila");
         assertThat(c.getParent()).isSameAs(collectif);
@@ -73,7 +76,7 @@ class EmployeComptesTest {
 
         assertThat(r.compteAvance()).isEqualTo("42112");
         ArgumentCaptor<CompteOHADA> compte = ArgumentCaptor.forClass(CompteOHADA.class);
-        verify(comptes, org.mockito.Mockito.times(2)).save(compte.capture());
+        verify(comptes, org.mockito.Mockito.times(3)).save(compte.capture());
         CompteOHADA c = compte.getAllValues().get(1);
         assertThat(c.getNumero()).isEqualTo("42112");
         assertThat(c.getLibelle()).isEqualTo("Avances : Jean Kabila");
@@ -92,7 +95,7 @@ class EmployeComptesTest {
         when(comptes.findByNumero("422111")).thenReturn(Optional.of(compteAgent));
         when(comptes.findByNumero("42111")).thenReturn(Optional.of(compteAvance));
         Employe e = Employe.builder().id(5L).matricule("MBSC-005").nomComplet("Ancien").compteRemuneration("422111")
-            .compteAvance("42111").build();
+            .compteAvance("42111").comptePret("27281").build();
         when(employes.findById(5L)).thenReturn(Optional.of(e));
 
         service.modifier(5L, requete("Nouveau Nom", null));
@@ -103,34 +106,57 @@ class EmployeComptesTest {
         verify(comptes, never()).save(any(CompteOHADA.class));
     }
 
+    /** La création ouvre aussi le compte de prêt de l'agent sous 2728, au premier numéro libre ; la saisie est ignorée. */
     @Test
-    void comptePretValide() {
-        when(comptes.findByNumero("272891")).thenReturn(Optional.of(
-            CompteOHADA.builder().numero("272891").imputable(true).build()));
+    void creationOuvreLeCompteDePretSous2728() {
+        EmployeResponse r = service.creer(requete("Jean Kabila", "2762"));
 
-        assertThat(service.creer(requete("Agent", " 272891 ")).comptePret()).isEqualTo("272891");
+        assertThat(r.comptePret()).isEqualTo("27282");
+        ArgumentCaptor<CompteOHADA> compte = ArgumentCaptor.forClass(CompteOHADA.class);
+        verify(comptes, org.mockito.Mockito.times(3)).save(compte.capture());
+        CompteOHADA c = compte.getAllValues().get(2);
+        assertThat(c.getLibelle()).isEqualTo("Prêts : Jean Kabila");
+        assertThat(c.getParent()).isSameAs(prets);
+        assertThat(c.getClasse()).isEqualTo(2);
+        assertThat(c.isImputable()).isTrue();
     }
 
+    /** Une fiche sans compte de prêt en reçoit un à sa modification ; un compte existant est renommé. */
     @Test
-    void comptePretHorsDes272Refuse() {
-        when(comptes.findByNumero("2762")).thenReturn(Optional.of(CompteOHADA.builder().numero("2762").imputable(true).build()));
+    void modificationOuvreOuRenommeLeCompteDePret() {
+        CompteOHADA comptePret = CompteOHADA.builder().numero("27281").libelle("Prêts : Ancien").parent(prets).build();
+        when(comptes.findByNumero("27281")).thenReturn(Optional.of(comptePret));
+        Employe e = Employe.builder().id(6L).matricule("MBSC-006").nomComplet("Ancien").compteRemuneration("422111")
+            .compteAvance("42111").comptePret("27281").build();
+        when(employes.findById(6L)).thenReturn(Optional.of(e));
+        Employe sans = Employe.builder().id(7L).matricule("MBSC-007").nomComplet("Sans").compteRemuneration("422112")
+            .compteAvance("42111").build();
+        when(employes.findById(7L)).thenReturn(Optional.of(sans));
 
-        assertThatThrownBy(() -> service.creer(requete("Agent", "2762")))
-            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("272");
+        service.modifier(6L, requete("Nouveau Nom", null));
+        service.modifier(7L, requete("Sans", null));
+
+        assertThat(comptePret.getLibelle()).isEqualTo("Prêts : Nouveau Nom");
+        assertThat(e.getComptePret()).isEqualTo("27281");
+        assertThat(sans.getComptePret()).isEqualTo("27282");
     }
 
+    /** Le collectif 42211 supprimé du plan comptable est recréé sous 4221 avant d'ouvrir le compte de l'agent. */
     @Test
-    void comptePretInexistantOuNonImputableRefuse() {
-        when(comptes.findByNumero("2728")).thenReturn(Optional.of(CompteOHADA.builder().numero("2728").imputable(false).build()));
+    void collectifAbsentRecreeSousSonParent() {
+        CompteOHADA parent = CompteOHADA.builder().id(9L).numero("4221").libelle("Personnel — appointements et salaires")
+            .type(TypeCompte.PASSIF).classe(4).build();
+        when(comptes.findByNumero("42211")).thenReturn(Optional.empty());
+        when(comptes.findByNumero("4221")).thenReturn(Optional.of(parent));
 
-        assertThatThrownBy(() -> service.creer(requete("Agent", "27299")))
-            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("introuvable");
-        assertThatThrownBy(() -> service.creer(requete("Agent", "2728")))
-            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("imputable");
-    }
+        EmployeResponse r = service.creer(requete("Jean Kabila", null));
 
-    @Test
-    void comptePretFacultatif() {
-        assertThat(service.creer(requete("Agent", "  ")).comptePret()).isNull();
+        assertThat(r.compteRemuneration()).isEqualTo("422113");
+        ArgumentCaptor<CompteOHADA> compte = ArgumentCaptor.forClass(CompteOHADA.class);
+        verify(comptes, org.mockito.Mockito.times(4)).save(compte.capture());
+        CompteOHADA recree = compte.getAllValues().get(0);
+        assertThat(recree.getNumero()).isEqualTo("42211");
+        assertThat(recree.getParent()).isSameAs(parent);
+        assertThat(compte.getAllValues().get(1).getParent()).isSameAs(recree);
     }
 }

@@ -59,7 +59,6 @@ const formVide = () => ({
   situationFamiliale: 'CELIBATAIRE',
   nombreEnfants: 0, diplome: '', ancienneteAnnees: 0, rendementPct: null as number | null,
   conforme: true, superviseur: false, expatrie: false,
-  comptePret: null as string | null,
 })
 const form = reactive(formVide())
 
@@ -97,7 +96,6 @@ function ouvrirEdition(e: Employe) {
     salaireBaseUsd: e.salaireBaseUsd, situationFamiliale: e.situationFamiliale ?? 'CELIBATAIRE',
     nombreEnfants: e.nombreEnfants, diplome: e.diplome ?? '', ancienneteAnnees: e.ancienneteAnnees,
     rendementPct: e.rendementPct, conforme: e.conforme, superviseur: e.superviseur, expatrie: e.expatrie,
-    comptePret: e.comptePret ?? null,
   })
   erreur.value = ''
   dialog.value = true
@@ -250,8 +248,9 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
                 hint="Ouvert automatiquement sous 42211 ; crédité du net à payer, débité par la note de paie" persistent-hint />
             </v-col>
             <v-col cols="12" md="6">
-              <ComptabiliteSelecteurCompte v-model="form.comptePret" label="Compte de prêt (272…)" prefixe="272" />
-              <div class="text-caption text-medium-emphasis">Crédité par la retenue de prêt des bulletins ; à défaut 2728.</div>
+              <v-text-field :model-value="editing?.comptePret ?? 'Ouvert à l’enregistrement (27281…)'"
+                label="Compte de prêt" variant="outlined" density="comfortable" readonly
+                hint="Ouvert automatiquement sous 2728 ; crédité par la retenue de prêt des bulletins" persistent-hint />
             </v-col>
             <!-- Audit DRH du 15/11/2026 (D-06) : avances sur salaire reliées au bulletin. -->
             <v-col cols="12" md="6">
