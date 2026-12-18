@@ -313,6 +313,8 @@ public final class AuditLibelles {
         r("POST", "/drh/bulletins/cloturer", "Clôture d'une période de paie");
         r("POST", "/drh/bulletins/comptabiliser", "Comptabilisation de la paie d'une période clôturée");
         r("POST", "/drh/bulletins/rouvrir", "Réouverture d'une période de paie");
+        r("POST", "/drh/bulletins/demande-cloture", "Demande de clôture de la paie au DFIN");
+        r("POST", "/drh/bulletins/demande-cloture/rejeter", "Rejet de la demande de clôture de la paie");
         r("POST", "/drh/bulletins/reglement/note-paie", "Création de la note de frais des salaires");
         r("POST", "/drh/bulletins/reglement/notes-impots/{}", "Création de la note de frais de l'organisme {0} (retenues sur salaires)");
         r("POST", "/drh/bulletins/reglement/notes/{}/annuler", "Annulation d'une note de règlement de paie");

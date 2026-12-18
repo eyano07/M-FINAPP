@@ -52,6 +52,7 @@ public class BulletinPaieService {
     private final CurrentUserProvider currentUser;
     private final PaieNoteService paieNotes;
     private final AvanceSalaireService avances;
+    private final DemandeCloturePaieService demandesCloture;
 
     @PreAuthorize("hasAnyRole('RESP_DRH', 'DFIN', 'ADMIN')")
     @Transactional(readOnly = true)
@@ -77,6 +78,7 @@ public class BulletinPaieService {
     @PreAuthorize("hasAnyRole('RESP_DRH', 'ADMIN')")
     @Transactional
     public BulletinPaieResponse creer(BulletinPaieRequest req) {
+        demandesCloture.exigerPeriodeModifiable(req.mois(), req.annee());
         Employe employe = chargerEmploye(req.employeId());
         if (!employe.isActif()) {
             throw new TransitionInvalideException(employe.getNomComplet()
@@ -113,6 +115,7 @@ public class BulletinPaieService {
     @Transactional
     public BulletinPaieResponse modifier(Long id, BulletinPaieRequest req) {
         BulletinPaie b = charger(id);
+        demandesCloture.exigerPeriodeModifiable(b.getMois(), b.getAnnee());
         exigerModifiable(b);
         if (b.getStatut() != StatutBulletin.BROUILLON) {
             throw new TransitionInvalideException("Seul un bulletin BROUILLON peut être modifié (état actuel : "
@@ -135,6 +138,7 @@ public class BulletinPaieService {
     @Transactional
     public BulletinPaieResponse valider(Long id) {
         BulletinPaie b = charger(id);
+        demandesCloture.exigerPeriodeModifiable(b.getMois(), b.getAnnee());
         if (b.getStatut() != StatutBulletin.BROUILLON) {
             throw new TransitionInvalideException(
                 "Seul un bulletin BROUILLON peut être validé (état actuel : " + b.getStatut() + ")");
@@ -152,6 +156,7 @@ public class BulletinPaieService {
     @Transactional
     public BulletinPaieResponse devalider(Long id) {
         BulletinPaie b = charger(id);
+        demandesCloture.exigerPeriodeModifiable(b.getMois(), b.getAnnee());
         exigerModifiable(b);
         if (b.getStatut() != StatutBulletin.VALIDE) {
             throw new TransitionInvalideException(
@@ -166,6 +171,7 @@ public class BulletinPaieService {
     @Transactional
     public BulletinPaieResponse annuler(Long id) {
         BulletinPaie b = charger(id);
+        demandesCloture.exigerPeriodeModifiable(b.getMois(), b.getAnnee());
         exigerModifiable(b);
         b.setStatut(StatutBulletin.ANNULE);
         log.info("Bulletin de paie annulé [id={}]", id);
@@ -182,6 +188,7 @@ public class BulletinPaieService {
     @Transactional
     public void supprimer(Long id) {
         BulletinPaie b = charger(id);
+        demandesCloture.exigerPeriodeModifiable(b.getMois(), b.getAnnee());
         if (b.getStatut() != StatutBulletin.ANNULE) {
             throw new TransitionInvalideException(
                 "Seul un bulletin annulé peut être supprimé définitivement (état actuel : " + b.getStatut() + ").");
@@ -235,6 +242,7 @@ public class BulletinPaieService {
         if (automatique) {
             paieNotes.constaterALaCloture(aClotures, mois, annee, dfin);
         }
+        demandesCloture.apresCloture(mois, annee, dfin);
         log.info("Paie clôturée [periode={}/{}, bulletins={}, comptabilisation={}]", mois, annee, aClotures.size(),
             automatique ? "automatique" : "manuelle");
         String drh = nomDrh();

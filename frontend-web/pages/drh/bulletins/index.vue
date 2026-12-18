@@ -86,8 +86,12 @@ const canWrite = computed(() => auth.hasAnyRole(['RESP_DRH']))
 const aujourdhui = new Date()
 // Ancien exercice choisi dans la barre du haut : son mois de décembre ; sinon le mois en cours.
 const exerciceConsulte = useExerciceStore()
-const mois = ref(exerciceConsulte.enConsultation ? 12 : aujourdhui.getMonth() + 1)
-const annee = ref(exerciceConsulte.enConsultation ? exerciceConsulte.anneeChoisie : aujourdhui.getFullYear())
+// Une notification (demande de clôture…) ouvre la page sur son mois : ?mois=12&annee=2026.
+const route = useRoute()
+const moisDemande = Number(route.query.mois) || 0
+const anneeDemandee = Number(route.query.annee) || 0
+const mois = ref(moisDemande >= 1 && moisDemande <= 12 ? moisDemande : exerciceConsulte.enConsultation ? 12 : aujourdhui.getMonth() + 1)
+const annee = ref(anneeDemandee > 2000 ? anneeDemandee : exerciceConsulte.enConsultation ? exerciceConsulte.anneeChoisie : aujourdhui.getFullYear())
 
 const loading = ref(false)
 const saving = ref(false)
@@ -150,6 +154,61 @@ async function charger() {
 }
 onMounted(charger)
 watch([mois, annee], charger)
+
+// ── Demande de clôture (18/12/2026) : le DRH demande au DFIN de clôturer le mois ; tant qu'elle est en attente,
+// les bulletins du mois sont verrouillés. Le DFIN clôture ou rejette la demande en motivant. ──
+interface DemandeCloture { mois: number, annee: number, statut: 'EN_ATTENTE' | 'REJETEE' | 'ACCEPTEE' | null,
+  demandePar: string | null, demandeLe: string | null, motifRejet: string | null, traitePar: string | null, traiteLe: string | null }
+const demande = ref<DemandeCloture | null>(null)
+const demandeEnAttente = computed(() => demande.value?.statut === 'EN_ATTENTE')
+// Le DRH ne crée ni ne modifie plus rien tant que la clôture est demandée.
+const peutEditer = computed(() => canWrite.value && !demandeEnAttente.value)
+const brouillons = computed(() => bulletins.value.filter(b => b.statut === 'BROUILLON').length)
+const demandeEnCours = ref(false)
+const rejet = reactive({ ouvert: false, motif: '', envoi: false })
+const dateHeure = (iso: string | null) => iso ? new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+async function chargerDemande() {
+  try {
+    demande.value = await api<DemandeCloture>('/drh/bulletins/demande-cloture', { params: { mois: mois.value, annee: annee.value } })
+  } catch {
+    demande.value = null
+  }
+}
+onMounted(chargerDemande)
+watch([mois, annee], chargerDemande)
+async function demanderCloture() {
+  const confirme = await dialogues.confirmer({
+    titre: `Demander la clôture de ${MOIS[mois.value - 1].toLowerCase()} ${annee.value} ?`,
+    message: 'Le DFIN est notifié. Jusqu\'à sa décision, vous ne pourrez plus créer ni modifier de bulletin pour ce mois.',
+    bouton: 'Demander la clôture',
+  })
+  if (!confirme) return
+  demandeEnCours.value = true
+  erreur.value = ''
+  try {
+    demande.value = await api<DemandeCloture>('/drh/bulletins/demande-cloture', { method: 'POST', params: { mois: mois.value, annee: annee.value } })
+    succes.value = 'Clôture demandée : le DFIN est notifié.'
+  } catch (e: any) {
+    erreur.value = messageErreurApi(e, 'La demande de clôture n\'a pas été envoyée.')
+  } finally {
+    demandeEnCours.value = false
+  }
+}
+async function rejeterDemande() {
+  rejet.envoi = true
+  erreur.value = ''
+  try {
+    demande.value = await api<DemandeCloture>('/drh/bulletins/demande-cloture/rejeter', { method: 'POST',
+      params: { mois: mois.value, annee: annee.value }, body: { motif: rejet.motif.trim() } })
+    rejet.ouvert = false
+    succes.value = 'Demande de clôture rejetée : la DRH est notifiée et peut corriger les bulletins.'
+  } catch (e: any) {
+    erreur.value = messageErreurApi(e, 'Le rejet n\'a pas été enregistré.')
+    rejet.ouvert = false
+  } finally {
+    rejet.envoi = false
+  }
+}
 
 const avanceOuverte = ref<AvanceOuverte | null>(null)
 
@@ -292,6 +351,7 @@ async function cloturer() {
       ? `${res.length} bulletin(s) clôturé(s) et paie constatée en comptabilité (journal de paie). La DRH peut créer la note de paie du mois.`
       : `${res.length} bulletin(s) clôturé(s), sans écriture (comptabilisation manuelle) : comptabilisez la paie du mois par le bouton « Comptabiliser la paie ». La DRH peut créer la note de paie du mois.`
     await charger()
+    await chargerDemande()
     await reglement.value?.charger()
   } catch (e: any) {
     erreur.value = messageErreurApi(e, 'Échec de la clôture.')
@@ -386,7 +446,17 @@ const aComptabiliser = computed(() => {
           prepend-icon="mdi-book-check-outline" :loading="comptabilisant" @click="comptabiliser">
           Comptabiliser la paie
         </v-btn>
-        <v-btn v-if="canWrite" color="success" variant="flat" rounded="lg" prepend-icon="mdi-plus" @click="ouvrirAjout">
+        <v-btn v-if="auth.hasRole('DFIN') && demandeEnAttente" color="error" variant="tonal" rounded="lg"
+          prepend-icon="mdi-close-octagon-outline" @click="Object.assign(rejet, { ouvert: true, motif: '' })">
+          Rejeter la demande
+        </v-btn>
+        <v-btn v-if="canWrite && !demandeEnAttente" color="primary" variant="tonal" rounded="lg" prepend-icon="mdi-send-check-outline"
+          :loading="demandeEnCours" :disabled="validables === 0 || brouillons > 0"
+          :title="brouillons > 0 ? 'Validez ou annulez d\'abord les bulletins en brouillon' : validables === 0 ? 'Aucun bulletin validé à clôturer' : ''"
+          @click="demanderCloture">
+          Demander la clôture au DFIN
+        </v-btn>
+        <v-btn v-if="peutEditer" color="success" variant="flat" rounded="lg" prepend-icon="mdi-plus" @click="ouvrirAjout">
           Nouveau bulletin
         </v-btn>
       </div>
@@ -397,6 +467,18 @@ const aComptabiliser = computed(() => {
     <v-alert v-if="!loading && !(tauxChange > 0)" type="warning" variant="tonal" class="mb-4">
       Aucun taux de change n'est défini : l'IPR et le net en FC seraient calculés à zéro. Demandez à un
       administrateur d'enregistrer le taux du jour avant de créer un bulletin.
+    </v-alert>
+
+    <v-alert v-if="demandeEnAttente" type="info" variant="tonal" class="mb-4" icon="mdi-lock-clock">
+      <strong>Clôture demandée au DFIN</strong><template v-if="demande?.demandePar"> par {{ demande.demandePar }}</template>
+      le {{ dateHeure(demande?.demandeLe ?? null) }}.
+      <template v-if="auth.hasRole('DFIN')">Clôturez la période, ou rejetez la demande en motivant pour que la DRH corrige les bulletins.</template>
+      <template v-else>Les bulletins du mois sont verrouillés jusqu'à la décision du DFIN.</template>
+    </v-alert>
+    <v-alert v-else-if="demande?.statut === 'REJETEE'" type="warning" variant="tonal" class="mb-4">
+      <strong>Clôture rejetée par le DFIN</strong><template v-if="demande.traitePar"> ({{ demande.traitePar }})</template>
+      le {{ dateHeure(demande.traiteLe) }} : {{ demande.motifRejet }}
+      <template v-if="canWrite"> Corrigez les bulletins, puis redemandez la clôture.</template>
     </v-alert>
 
     <div class="d-flex ga-3 mb-4">
@@ -437,7 +519,7 @@ const aComptabiliser = computed(() => {
         </template>
         <template #item.actions="{ item }">
           <v-btn size="small" variant="text" icon="mdi-eye-outline" title="Détail" :to="`/drh/bulletins/${item.id}`" />
-          <template v-if="canWrite && !item.cloture">
+          <template v-if="peutEditer && !item.cloture">
             <v-btn v-if="item.statut === 'BROUILLON'" size="small" variant="text" color="success"
               icon="mdi-check-circle-outline" title="Valider" @click="action(item, 'valider')" />
             <v-btn v-if="item.statut === 'VALIDE'" size="small" variant="text" icon="mdi-undo"
@@ -445,7 +527,7 @@ const aComptabiliser = computed(() => {
             <v-btn v-if="item.statut !== 'ANNULE'" size="small" variant="text" color="error"
               icon="mdi-close-circle-outline" title="Annuler" @click="action(item, 'annuler')" />
           </template>
-          <v-btn v-if="canWrite && item.statut === 'ANNULE'" size="small" variant="text" color="error"
+          <v-btn v-if="peutEditer && item.statut === 'ANNULE'" size="small" variant="text" color="error"
             icon="mdi-delete-forever-outline" title="Supprimer définitivement" @click="supprimer(item)" />
         </template>
         <template #no-data>
@@ -582,6 +664,23 @@ const aComptabiliser = computed(() => {
           <v-spacer />
           <v-btn variant="text" :disabled="saving" @click="dialog = false">Annuler</v-btn>
           <v-btn color="success" variant="flat" :loading="saving" @click="enregistrer">Enregistrer</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Le DFIN rejette la demande de clôture, avec un motif -->
+    <v-dialog v-model="rejet.ouvert" max-width="520">
+      <v-card rounded="xl">
+        <v-card-title class="pt-5 px-6">Rejeter la demande de clôture</v-card-title>
+        <v-card-text class="px-6">
+          <p class="mb-3">La DRH est notifiée avec votre motif et peut de nouveau corriger les bulletins de {{ MOIS[mois - 1].toLowerCase() }} {{ annee }}.</p>
+          <v-textarea v-model="rejet.motif" label="Motif du rejet *" rows="3" auto-grow variant="outlined" counter="500"
+            :rules="[v => !!v?.trim() || 'Le motif est obligatoire']" />
+        </v-card-text>
+        <v-card-actions class="px-6 pb-5">
+          <v-spacer />
+          <v-btn variant="text" :disabled="rejet.envoi" @click="rejet.ouvert = false">Annuler</v-btn>
+          <v-btn color="error" variant="flat" :loading="rejet.envoi" :disabled="!rejet.motif.trim()" @click="rejeterDemande">Rejeter</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
