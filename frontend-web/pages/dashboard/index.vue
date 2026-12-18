@@ -584,34 +584,10 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
           </p>
         </div>
       </div>
-      <div class="cotis__grille">
-        <component :is="p.montantFixe ? 'button' : lienCotisations ? LienNuxt : 'div'" v-for="p in cotisations" :key="p.code"
-          :to="!p.montantFixe && lienCotisations ? lienCotisations : undefined" :type="p.montantFixe ? 'button' : undefined"
-          :class="['tile', 'tile--cotis', { 'tile--dette': p.montantEnRetard > 0, 'tile--solde': p.resteAPayer <= 0 }]"
-          @click="ouvrirPanneau(p)">
-          <span class="tile__label">
-            <span v-if="LOGOS_COTISATION[p.code]" class="cotis__logo"><img :src="LOGOS_COTISATION[p.code]" :alt="p.organisme" /></span>
-            <span v-else class="tile__pastille"><v-icon :icon="ICONES_COTISATION[p.code]" size="16" /></span>{{ p.titre }}
-          </span>
-          <span class="tile__value">{{ fmtUSD(p.resteAPayer) }}</span>
-          <span class="tile__hint">
-            <template v-if="p.dernierePeriode">
-              {{ nomPeriode(p.dernierePeriode) }} : {{ fmtUSD(p.dernierePeriode.montant) }}, {{ STATUTS_COTISATION[p.dernierePeriode.statut] }}<template v-if="p.dernierePeriode.reste > 0"> · échéance {{ dateCourte(p.dernierePeriode.echeance) }}</template>
-            </template>
-            <template v-else>Aucune paie validée</template>
-          </span>
-          <span v-if="p.montantEnRetard > 0" class="cotis__dette">
-            <v-icon icon="mdi-alert-circle-outline" size="16" />
-            <span>Dette en retard : {{ fmtUSD(p.montantEnRetard) }} — {{ p.moisEnRetard }} mois<template v-if="plusAncienRetard(p)">, depuis {{ nomPeriode(plusAncienRetard(p)!) }}</template></span>
-          </span>
-          <span v-else class="cotis__ok"><v-icon icon="mdi-check-circle-outline" size="16" />Aucune dette en retard</span>
-          <span class="cotis__organisme">
-            {{ p.organisme }}<template v-if="p.montantFixe"> · montant fixe {{ fmtUSD(p.montantMensuel || 0) }} / mois</template>
-          </span>
-        </component>
+      <div class="cotis__disposition">
         <component :is="!modeFiscaliteFixe && lienCotisations ? LienNuxt : 'div'"
           :to="!modeFiscaliteFixe && lienCotisations ? lienCotisations : undefined"
-          :class="['tile', 'tile--cotis', 'tile--total', { 'tile--dette': totalDebours.retard > 0, 'tile--solde': totalDebours.reste <= 0 }]">
+          :class="['tile', 'tile--cotis', 'tile--total', 'cotis__total', { 'tile--dette': totalDebours.retard > 0, 'tile--solde': totalDebours.reste <= 0 }]">
           <span class="tile__label">
             <span class="tile__pastille"><v-icon icon="mdi-sigma" size="16" /></span>Total des débours
           </span>
@@ -624,6 +600,32 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
           <span v-else class="cotis__ok"><v-icon icon="mdi-check-circle-outline" size="16" />Aucune dette en retard</span>
           <span class="cotis__organisme">Somme des {{ cotisations.length }} panneau{{ cotisations.length > 1 ? 'x' : '' }}</span>
         </component>
+        <div class="cotis__grille">
+          <component :is="p.montantFixe ? 'button' : lienCotisations ? LienNuxt : 'div'" v-for="p in cotisations" :key="p.code"
+            :to="!p.montantFixe && lienCotisations ? lienCotisations : undefined" :type="p.montantFixe ? 'button' : undefined"
+            :class="['tile', 'tile--cotis', { 'tile--dette': p.montantEnRetard > 0, 'tile--solde': p.resteAPayer <= 0 }]"
+            @click="ouvrirPanneau(p)">
+            <span class="tile__label">
+              <span v-if="LOGOS_COTISATION[p.code]" class="cotis__logo"><img :src="LOGOS_COTISATION[p.code]" :alt="p.organisme" /></span>
+              <span v-else class="tile__pastille"><v-icon :icon="ICONES_COTISATION[p.code]" size="16" /></span>{{ p.titre }}
+            </span>
+            <span class="tile__value">{{ fmtUSD(p.resteAPayer) }}</span>
+            <span class="tile__hint">
+              <template v-if="p.dernierePeriode">
+                {{ nomPeriode(p.dernierePeriode) }} : {{ fmtUSD(p.dernierePeriode.montant) }}, {{ STATUTS_COTISATION[p.dernierePeriode.statut] }}<template v-if="p.dernierePeriode.reste > 0"> · échéance {{ dateCourte(p.dernierePeriode.echeance) }}</template>
+              </template>
+              <template v-else>Aucune paie validée</template>
+            </span>
+            <span v-if="p.montantEnRetard > 0" class="cotis__dette">
+              <v-icon icon="mdi-alert-circle-outline" size="16" />
+              <span>Dette en retard : {{ fmtUSD(p.montantEnRetard) }} — {{ p.moisEnRetard }} mois<template v-if="plusAncienRetard(p)">, depuis {{ nomPeriode(plusAncienRetard(p)!) }}</template></span>
+            </span>
+            <span v-else class="cotis__ok"><v-icon icon="mdi-check-circle-outline" size="16" />Aucune dette en retard</span>
+            <span class="cotis__organisme">
+              {{ p.organisme }}<template v-if="p.montantFixe"> · montant fixe {{ fmtUSD(p.montantMensuel || 0) }} / mois</template>
+            </span>
+          </component>
+        </div>
       </div>
     </section>
 
@@ -909,6 +911,17 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
 .cotis__logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 .cotis__logo--petit { width: 48px; height: 30px; margin-right: 6px; }
 .cotis__grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+/* Total des débours à gauche, sur la hauteur des panneaux ; les quatre panneaux groupés à droite (2 × 2). */
+.cotis__disposition { display: grid; grid-template-columns: minmax(240px, 1fr) 3fr; gap: 12px; align-items: stretch; }
+.cotis__disposition .cotis__grille { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cotis__total { justify-content: center; }
+.cotis__total .tile__value { font-size: clamp(2rem, 3.2vw, 2.75rem); }
+@media (max-width: 960px) {
+  .cotis__disposition { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .cotis__disposition .cotis__grille { grid-template-columns: 1fr; }
+}
 .tile--cotis { --accent: var(--indigo); }
 .tile--cotis.tile--solde { --accent: var(--emeraude); }
 .tile--total { --accent: var(--violet); border-width: 2px; }
