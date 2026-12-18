@@ -55,7 +55,7 @@ def panneaux_etat(lien_paie=False):
         "l'<b>INPP</b> et l'<b>ONEM</b>, chacun avec le logo de son institution. Chacun donne le montant restant à payer, calculé "
         "chaque mois depuis les bulletins de paie validés par le DRH, puis le dernier mois de paie avec son montant, son état (à "
         "payer, note en circuit, payé) et son échéance : le 15 du mois suivant." + clic,
-        "Une cinquième carte, <b>Total des débours</b>, additionne les panneaux affichés : le reste à payer à l'État pour "
+        "À gauche des quatre panneaux, la carte <b>Total des débours</b> additionne les panneaux affichés : le reste à payer à l'État pour "
         "l'IPR, l'INSS, l'INPP et l'ONEM, et la dette en retard avec le nombre d'institutions concernées.",
         "Un mois non payé après son échéance est une <b>dette en retard</b> : le panneau passe au rouge et indique le montant, le "
         "nombre de mois et le plus ancien mois impayé. Un mois n'est réglé qu'une fois sa note de versement payée par la caisse.",
