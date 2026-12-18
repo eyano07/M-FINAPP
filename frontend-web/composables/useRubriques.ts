@@ -138,6 +138,7 @@ export const RUBRIQUES: Record<IdRubrique, Rubrique> = {
   configuration: {
     onglets: [
       { titre: 'Paramètres', court: 'Paramètres', icone: 'mdi-cog-outline', to: '/admin/parametres', roles: ['ADMIN'] },
+      { titre: 'Charges des notes de frais', court: 'Charges', icone: 'mdi-tag-multiple-outline', to: '/admin/charges', roles: ['ADMIN', 'DFIN'] },
       { titre: 'Banques & Mobile Money', court: 'Banques & MM', icone: 'mdi-bank-outline', to: '/admin/etablissements', roles: ['ADMIN'] },
       { titre: 'Intelligence artificielle', court: 'IA', icone: 'mdi-robot-outline', to: '/admin/ia', roles: ['ADMIN'] },
       { titre: 'Facture normalisée (DGI)', court: 'Facture DGI', icone: 'mdi-receipt-text-check-outline', to: '/admin/facturation-normalisee', roles: ['ADMIN'] },

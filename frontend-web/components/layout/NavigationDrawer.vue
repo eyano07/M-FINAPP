@@ -91,6 +91,8 @@ const items: NavItem[] = [
   // Arbitrage de tresorerie : le DA y fixe la reserve minimale a preserver
   // par priorite de note (voir ParametresPrioriteNote cote backend).
   { title: 'Seuils de priorité', icon: 'mdi-tune-vertical', to: '/notes-frais/parametres-priorite', roles: ['DA'] },
+  // Charges préconfigurées des notes de frais (18/12/2026) : le DFIN les tient ; l'administrateur les retrouve dans Configuration.
+  { title: 'Charges des notes de frais', icon: 'mdi-tag-multiple-outline', to: '/admin/charges', roles: ['DFIN'] },
   // Messagerie interne : dans la barre du haut (01/12/2026, components/layout/AppBar.vue), plus dans ce menu.
   // Ni role ni module : accessible a tout compte authentifie, comme /profil
   // (auto-service, pas une fonctionnalite metier a activer/desactiver).
