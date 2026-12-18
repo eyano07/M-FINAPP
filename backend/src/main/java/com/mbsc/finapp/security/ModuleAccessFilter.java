@@ -98,6 +98,14 @@ public class ModuleAccessFilter extends OncePerRequestFilter {
     private static final java.util.Set<String> REGLEMENTS_MINE = java.util.Set.of(
         "/caisse/reglements-minerais", "/notes-frais/reglement-camions-minerai");
 
+    /**
+     * Classement d'un bien inventorié (amortissable ou non, immobilisation, déclassement) : décision du comptable ou du
+     * DFIN, qui n'ont que la lecture du module Patrimoine. Ces routes n'exigent ici que la lecture ; le
+     * {@code @PreAuthorize} du service garde le contrôle fin des rôles (18/12/2026).
+     */
+    private static final java.util.regex.Pattern CLASSEMENT_PATRIMOINE =
+        java.util.regex.Pattern.compile("^/patrimoine/inventaire/\\d+/(amortissable|declassement|valorisation)$");
+
     @Override
     protected void doFilterInternal(
         @NonNull HttpServletRequest request,
@@ -129,6 +137,7 @@ public class ModuleAccessFilter extends OncePerRequestFilter {
         }
 
         NiveauPermission requis = HttpMethod.GET.matches(request.getMethod())
+            || CLASSEMENT_PATRIMOINE.matcher(request.getServletPath()).matches()
             ? NiveauPermission.LECTURE
             : NiveauPermission.ECRITURE;
 

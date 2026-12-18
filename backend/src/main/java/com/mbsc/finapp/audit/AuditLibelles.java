@@ -183,6 +183,8 @@ public final class AuditLibelles {
         r("PUT", "/patrimoine/inventaires/{}/lignes/{}", "Constat d'un bien à l'inventaire");
         r("POST", "/comptabilite/inventaires/immobilisations/{}/valider", "Validation d'un inventaire des immobilisations");
         r("POST", "/patrimoine/inventaires/{}/annuler", "Abandon d'un inventaire des immobilisations");
+        r("PUT", "/patrimoine/inventaire/{}/etat", "Mise à jour de l'état d'un bien inventorié");
+        r("PUT", "/patrimoine/inventaire/{}/amortissable", "Choix « amortissable » ou non d'un bien inventorié");
         r("POST", "/profil/double-auth/demarrer", "Début d'activation de la double authentification");
         r("POST", "/profil/double-auth/confirmer", "Activation de la double authentification");
         r("POST", "/profil/double-auth/desactiver", "Désactivation de la double authentification");

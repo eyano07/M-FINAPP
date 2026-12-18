@@ -62,7 +62,9 @@ public class InventairePatrimoineService {
                        String localisation, String etat, String statut, BigDecimal valeurUsd, LocalDate dateAcquisition,
                        LocalDate dateMiseService, Long immobilisationId, String immobilisationReference, String source,
                        Integer ligneSource, Long emplacementId, String emplacementNom, String emplacementType, int nbPhotos,
-                       String factureNom, String factureType) { }
+                       String factureNom, String factureType,
+                       /** Choix posé sur la ligne : amortissable (fiche d'amortissement) ou non (suivi sans écriture). */
+                       boolean amortissable) { }
 
     private static final RowMapper<Bien> LIGNE = (rs, i) -> new Bien(rs.getLong("id"), rs.getString("code"),
         rs.getString("libelle"), CategorieImmobilisation.valueOf(rs.getString("categorie")), rs.getInt("duree_mois"),
@@ -71,7 +73,8 @@ public class InventairePatrimoineService {
         rs.getDate("date_mise_service") == null ? null : rs.getDate("date_mise_service").toLocalDate(),
         (Long) rs.getObject("immobilisation_id"), rs.getString("reference"), rs.getString("source"),
         (Integer) rs.getObject("ligne_source"), (Long) rs.getObject("emplacement_id"), rs.getString("emplacement_nom"),
-        rs.getString("emplacement_type"), rs.getInt("nb_photos"), rs.getString("facture_nom"), rs.getString("facture_type"));
+        rs.getString("emplacement_type"), rs.getInt("nb_photos"), rs.getString("facture_nom"), rs.getString("facture_type"),
+        rs.getBoolean("amortissable"));
 
     private static final String SELECT = """
         select b.*, i.reference, e.nom as emplacement_nom, e.type as emplacement_type,
@@ -251,6 +254,44 @@ public class InventairePatrimoineService {
         return bien(id);
     }
 
+    public record EtatRequest(@Size(max = 60) String etat) { }
+
+    /**
+     * État physique d'un bien (bon état, usagé, en panne…), mis à jour par la logistique à tout moment, que le bien
+     * soit à valoriser, immobilisé ou non amortissable : c'est un constat, sans effet comptable.
+     */
+    @PreAuthorize(ECRITURE)
+    @Transactional
+    public Bien definirEtat(Long id, EtatRequest r) {
+        Bien b = bien(id);
+        String etat = r.etat() == null || r.etat().isBlank() ? null : r.etat().strip();
+        jdbc.update("update inventaire_biens set etat = ?, maj_le = now(), maj_par = ? where id = ?",
+            etat, currentUser.requireUser().getEmail(), id);
+        AuditService.detailler("Bien " + b.code() + " (" + b.libelle() + ") : état « " + (b.etat() == null ? "—" : b.etat())
+            + " » → « " + (etat == null ? "—" : etat) + " ».");
+        return bien(id);
+    }
+
+    public record AmortissableRequest(@NotNull Boolean amortissable) { }
+
+    /**
+     * Case « Amortissable » d'un bien encore à valoriser : la valorisation suivra ce choix (fiche d'amortissement et
+     * écriture, ou bien non amortissable suivi sans écriture). Un bien déjà valorisé change de statut par
+     * l'immobilisation ou le déclassement. Décision comptable : comptable ou DFIN ; la logistique la voit en lecture.
+     */
+    @PreAuthorize(CLASSEMENT)
+    @Transactional
+    public Bien definirAmortissable(Long id, AmortissableRequest r) {
+        Bien b = bien(id);
+        if (!"A_VALORISER".equals(b.statut())) {
+            throw new TransitionInvalideException("Le bien " + b.code() + " est déjà valorisé : son statut se change par immobilisation ou déclassement.");
+        }
+        jdbc.update("update inventaire_biens set amortissable = ?, maj_le = now(), maj_par = ? where id = ?",
+            r.amortissable(), currentUser.requireUser().getEmail(), id);
+        AuditService.detailler("Bien " + b.code() + " (" + b.libelle() + ") : " + (r.amortissable() ? "amortissable" : "non amortissable") + ".");
+        return bien(id);
+    }
+
     public record ValorisationRequest(@NotNull @Positive BigDecimal valeurUsd, @NotNull LocalDate dateAcquisition,
                                       LocalDate dateMiseService, CategorieImmobilisation categorie, @Positive Integer dureeMois,
                                       ModeAmortissement modeAmortissement, @Size(max = 200) String fournisseur,
@@ -262,14 +303,26 @@ public class InventairePatrimoineService {
      * Valeur et date d'un bien : immobilisation (fiche d'amortissement + pièce d'acquisition D 2xxx / C 1013) au-dessus
      * du seuil, petit matériel en dessous.
      */
-    @PreAuthorize(ECRITURE)
+    @PreAuthorize("hasAnyRole('LOGISTIQUE', 'GEST_PATRIMOINE', 'ADMIN', 'COMPTABLE', 'DFIN')")
     @Transactional
     public Bien valoriser(Long id, ValorisationRequest r) {
         Bien b = bien(id);
-        boolean amortissable = !Boolean.FALSE.equals(r.amortissable());
+        // La case « Amortissable » de la ligne (posée par le comptable ou le DFIN) s'applique ; seuls eux peuvent
+        // en décider autrement dans la demande. La logistique valorise selon leur choix.
+        boolean decideur = currentUser.requirePrincipal().getAuthorities().stream()
+            .anyMatch(a -> AUTORITES_CLASSEMENT.contains(a.getAuthority()));
+        boolean amortissable = r.amortissable() == null || !decideur ? b.amortissable() : r.amortissable();
+        if ("PETIT_MATERIEL".equals(b.statut()) && decideur && r.amortissable() == null) amortissable = true;
         // Un bien classé non amortissable peut être immobilisé ensuite (il s'avère durable) ; un bien immobilisé ne
         // repasse pas en charge (sa fiche se sort par cession ou mise au rebut).
         boolean reclassement = "PETIT_MATERIEL".equals(b.statut()) && amortissable;
+        // Le comptable et le DFIN n'y viennent que pour immobiliser un bien classé non amortissable ; la première
+        // valorisation (valeur, date, facture) reste à la logistique.
+        boolean logistique = currentUser.requirePrincipal().getAuthorities().stream()
+            .anyMatch(a -> java.util.Set.of("ROLE_LOGISTIQUE", "ROLE_GEST_PATRIMOINE", "ROLE_ADMIN").contains(a.getAuthority()));
+        if (!logistique && !reclassement) {
+            throw new org.springframework.security.access.AccessDeniedException("La valorisation d'un bien relève de la logistique.");
+        }
         if (!"A_VALORISER".equals(b.statut()) && !reclassement) {
             throw new TransitionInvalideException("Le bien " + b.code() + " est déjà valorisé.");
         }
@@ -288,7 +341,7 @@ public class InventairePatrimoineService {
         String auteur = currentUser.requireUser().getEmail();
         if (!amortissable) {
             jdbc.update("""
-                update inventaire_biens set statut = 'PETIT_MATERIEL', valeur_usd = ?, date_acquisition = ?, date_mise_service = ?,
+                update inventaire_biens set statut = 'PETIT_MATERIEL', amortissable = false, valeur_usd = ?, date_acquisition = ?, date_mise_service = ?,
                 categorie = ?, duree_mois = ?, maj_le = now(), maj_par = ? where id = ?
                 """, r.valeurUsd(), r.dateAcquisition(), miseService, categorie.name(), duree, auteur, id);
             AuditService.detailler("Inventaire " + b.code() + " (" + b.libelle() + ") : " + r.valeurUsd()
@@ -304,7 +357,7 @@ public class InventairePatrimoineService {
             r.fournisseur(), r.numeroSerie(), true, CONTREPARTIE, null));
         patrimoine.lierCodeInventaireInterne(immo.id(), b.code());
         jdbc.update("""
-            update inventaire_biens set statut = 'IMMOBILISE', valeur_usd = ?, date_acquisition = ?, date_mise_service = ?,
+            update inventaire_biens set statut = 'IMMOBILISE', amortissable = true, valeur_usd = ?, date_acquisition = ?, date_mise_service = ?,
             categorie = ?, duree_mois = ?, immobilisation_id = ?, maj_le = now(), maj_par = ? where id = ?
             """, r.valeurUsd(), r.dateAcquisition(), miseService, categorie.name(), duree, immo.id(), auteur, id);
         AuditService.detailler("Inventaire " + b.code() + " immobilisé : " + immo.reference() + ", " + r.valeurUsd()
@@ -365,7 +418,7 @@ public class InventairePatrimoineService {
             throw new TransitionInvalideException("La fiche " + fiche.get("reference") + " figure dans un inventaire du patrimoine "
                 + "sans code de bien : sortez-la plutôt par mise au rebut.");
         }
-        jdbc.update("update inventaire_biens set statut = 'PETIT_MATERIEL', immobilisation_id = null, maj_le = now(), maj_par = ? where id = ?",
+        jdbc.update("update inventaire_biens set statut = 'PETIT_MATERIEL', amortissable = false, immobilisation_id = null, maj_le = now(), maj_par = ? where id = ?",
             auteur.getEmail(), id);
         jdbc.update("delete from immobilisations where id = ?", immoId);
         AuditService.detailler("Bien " + b.code() + " déclassé (non amortissable) : fiche " + fiche.get("reference")

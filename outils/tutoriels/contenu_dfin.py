@@ -13,7 +13,7 @@ META = {
 }
 
 CAPTURES = [
-    {'nom': 'x01_tableau_bord', 'url': '/dashboard'},
+    {'nom': 'x01_tableau_bord', 'url': '/dashboard', 'attente': 8000},
     {'nom': 'x02_notes', 'url': '/notes-frais'},
     {'nom': 'x03_budgets', 'url': '/budgets'},
     {'nom': 'x04_projets_a_budgeter', 'url': '/budgets/projets'},
@@ -49,7 +49,7 @@ SECTIONS = [
        'etapes': [
          "Le menu : [1] <b>Notes de frais</b>, [2] <b>Trésorerie</b>, [3] <b>Budgets</b> et [4] la rubrique <b>Comptabilité</b> (plan comptable, pièces, grand livre et journaux, balance et états financiers, provisions, TVA, régularisations et clôture, éditions).",
          "[5] <b>À traiter par vous</b> : les notes soumises qui attendent votre vérification, et celles validées par le DA à transmettre à la trésorerie.",
-         "Dessous, le résultat net, puis [6] " + TUILE_TVA,
+         "Dessous, le résultat net. Sous la trésorerie, [6] " + TUILE_TVA,
          "[7] Le <b>sélecteur d'exercice</b> : les états comptables portent sur l'exercice choisi.",
          "[8] Affichage clair ou nuit, aide, messagerie, notifications et votre compte.",
        ]},

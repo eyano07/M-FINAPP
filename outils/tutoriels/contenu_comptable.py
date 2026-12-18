@@ -46,7 +46,7 @@ SECTIONS = [
          "Le menu : [1] <b>Notes de frais</b>, [2] <b>Budgets</b> et [3] la rubrique <b>Comptabilité</b> (plan comptable, pièces, solde d'ouverture, grand livre et journaux, balance et états, provisions, TVA, régularisations et clôture, éditions).",
          "[4] <b>Nouvelle note</b> : raccourci vers les notes de frais pour en créer une.",
          "[5] <b>Notes dans le circuit</b> : vos notes en cours de validation.",
-         "Dessous, le résultat net, puis [6] " + TUILE_TVA,
+         "Dessous, le résultat net. Sous la trésorerie, [6] " + TUILE_TVA,
          "[7] Le sélecteur d'exercice, puis l'affichage clair ou nuit, l'aide, la messagerie, les notifications et votre compte.",
        ]},
     ],

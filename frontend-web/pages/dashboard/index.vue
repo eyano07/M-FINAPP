@@ -113,6 +113,25 @@ const resultatNetEvolution = ref<{ mois: string; valeur: number }[]>([])
 const budgetTaux = ref(0)
 // Module Budget désactivé ou non accessible au rôle : la tuile « Budget exécuté » est masquée.
 const budgetDisponible = ref(false)
+
+// Disposition des tuiles sans vide (18/12/2026) : la trésorerie occupe la colonne de gauche sur la hauteur des deux
+// premières tuiles (à droite) ; les tuiles suivantes passent dessous, deux par rang, la dernière d'un nombre impair
+// prenant toute la largeur. Ainsi aucune colonne ne laisse d'espace vide, quel que soit le nombre de tuiles du rôle.
+const tuiles = computed(() => [
+  'action',
+  !estCaissier.value && 'resultat',
+  tvaDisponible.value && 'tva',
+  !estCaissier.value && budgetDisponible.value && 'budget',
+].filter(Boolean) as string[])
+const rangsTreso = computed(() => Math.min(2, tuiles.value.length))
+function placeTuile(cle: string) {
+  const i = tuiles.value.indexOf(cle)
+  const reste = tuiles.value.length - rangsTreso.value
+  return {
+    'tile--droite': i < rangsTreso.value,
+    'tile--large': i >= rangsTreso.value && reste % 2 === 1 && i === tuiles.value.length - 1,
+  }
+}
 const tauxChange = ref(1) // taux FC→USD (1 USD = X FC)
 
 // Convertit le montant d'une note de frais (dans SA propre devise) en USD.
@@ -484,7 +503,7 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
 
     <!-- ── Position de trésorerie + indicateurs ────────────── -->
     <section class="board" aria-label="Situation financière">
-      <div class="treso">
+      <div :class="['treso', { 'treso--2': rangsTreso === 2 }]">
         <p class="treso__label">Trésorerie disponible</p>
         <p class="treso__total">{{ fmtUSD(totalTresorerie) }}</p>
 
@@ -504,14 +523,13 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
         </ul>
       </div>
 
-      <div class="side">
-        <NuxtLink :to="versNotesEnAttente" class="tile tile--action">
+        <NuxtLink :to="versNotesEnAttente" :class="['tile', 'tile--action', placeTuile('action')]">
           <span class="tile__label"><span class="tile__pastille"><v-icon icon="mdi-file-document-multiple-outline" size="16" /></span>{{ auth.hasAnyRole(['DFIN', 'DA', 'CAISSIER']) ? 'À traiter par vous' : 'Notes dans le circuit' }}</span>
           <span class="tile__value">{{ notesEnAttenteCard }}</span>
           <span class="tile__hint">{{ payees }} note{{ payees !== 1 ? 's' : '' }} payée{{ payees !== 1 ? 's' : '' }} à ce jour</span>
         </NuxtLink>
 
-        <NuxtLink v-if="!estCaissier" to="/balance" :class="['tile', 'tile--resultat', { 'tile--perte': resultatNet < 0 }]">
+        <NuxtLink v-if="!estCaissier" to="/balance" :class="['tile', 'tile--resultat', { 'tile--perte': resultatNet < 0 }, placeTuile('resultat')]">
           <span class="tile__label"><span class="tile__pastille"><v-icon icon="mdi-chart-line-variant" size="16" /></span>Résultat net</span>
           <span :class="['tile__value', { 'tile__value--neg': resultatNet < 0 }]">{{ fmtUSD(resultatNet) }}</span>
           <svg v-if="sparkline" class="tile__spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
@@ -525,7 +543,7 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
           </svg>
         </NuxtLink>
 
-        <NuxtLink v-if="tvaDisponible" to="/balance" :class="['tile', 'tile--tva', { 'tile--tva-credit': tvaNette < 0 }]">
+        <NuxtLink v-if="tvaDisponible" to="/balance" :class="['tile', 'tile--tva', { 'tile--tva-credit': tvaNette < 0 }, placeTuile('tva')]">
           <span class="tile__label"><span class="tile__pastille"><v-icon icon="mdi-percent-outline" size="16" /></span>Solde net de TVA</span>
           <span class="tile__value">{{ fmtUSD(Math.abs(tvaNette)) }}</span>
           <span class="tile__hint">
@@ -534,12 +552,11 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
           </span>
         </NuxtLink>
 
-        <NuxtLink v-if="!estCaissier && budgetDisponible" to="/budgets" class="tile tile--budget">
+        <NuxtLink v-if="!estCaissier && budgetDisponible" to="/budgets" :class="['tile', 'tile--budget', placeTuile('budget')]">
           <span class="tile__label"><span class="tile__pastille"><v-icon icon="mdi-target" size="16" /></span>Budget exécuté en {{ new Date().getFullYear() }}</span>
           <span class="tile__value">{{ budgetTaux }} %</span>
           <span class="tile__gauge" role="img" :aria-label="`${budgetTaux} % du budget exécuté`"><span :style="{ width: Math.min(budgetTaux, 100) + '%' }" /></span>
         </NuxtLink>
-      </div>
     </section>
 
     <!-- ── Impôts et cotisations sur salaires à payer à l'État ── -->
@@ -765,8 +782,16 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
 /* ── Situation : position de trésorerie + indicateurs ────── */
 /* align-items: start : la carte Trésorerie garde la hauteur de son contenu au lieu de s'étirer sur toute la colonne
    des tuiles (qui s'allonge à chaque tuile ajoutée, comme le solde de TVA). */
-.board { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; margin-bottom: 48px; align-items: start; }
-@media (max-width: 960px) { .board { grid-template-columns: 1fr; } }
+.board { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; margin-bottom: 48px; }
+/* Trésorerie à gauche sur deux rangs, deux tuiles à droite, les autres dessous (voir placeTuile). */
+.board .treso { grid-column: 1; }
+.board .treso--2 { grid-row: 1 / span 2; }
+.board .tile--droite { grid-column: 2; }
+.board .tile--large { grid-column: 1 / -1; }
+@media (max-width: 960px) {
+  .board { grid-template-columns: 1fr; }
+  .board .treso, .board .treso--2, .board .tile--droite, .board .tile--large { grid-column: auto; grid-row: auto; }
+}
 
 .treso {
   --c1: #6ee7b7;
@@ -825,7 +850,6 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
   background: linear-gradient(90deg, color-mix(in srgb, var(--c) 70%, #fff), var(--c));
   box-shadow: 0 0 10px color-mix(in srgb, var(--c) 70%, transparent); transition: width 0.6s cubic-bezier(.2,.8,.2,1); }
 
-.side { display: grid; gap: 12px; align-content: start; }
 .tile {
   --accent: var(--ciel);
   position: relative; overflow: hidden;

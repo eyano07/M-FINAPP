@@ -16,7 +16,7 @@ interface Bien {
   statut: 'A_VALORISER' | 'IMMOBILISE' | 'PETIT_MATERIEL', valeurUsd: number | null, dateAcquisition: string | null,
   dateMiseService: string | null, immobilisationId: number | null, immobilisationReference: string | null, ligneSource: number | null,
   emplacementId: number | null, emplacementNom: string | null, emplacementType: string | null, nbPhotos: number,
-  factureNom: string | null, factureType: string | null
+  factureNom: string | null, factureType: string | null, amortissable: boolean
 }
 interface Emplacement { id: number, nom: string, type: string, actif: boolean, uniteLibelle: string | null }
 /** Icône de chaque type d'emplacement (voir Patrimoine › Emplacements). */
@@ -142,6 +142,63 @@ async function retirerPhoto(id: number) {
   } catch (e) { erreur.value = messageErreurApi(e) }
 }
 
+// ── Fiche détaillée d'un bien (clic sur sa ligne) : informations, photos et facture ──────────
+const det = reactive({ ouvert: false, bien: null as Bien | null, photos: [] as { id: number, url: string }[], chargement: false,
+  facture: null as { url: string, type: string } | null, grande: null as string | null })
+function libererDetail() {
+  det.photos.forEach(p => URL.revokeObjectURL(p.url))
+  if (det.facture) URL.revokeObjectURL(det.facture.url)
+  Object.assign(det, { photos: [], facture: null, grande: null })
+}
+async function ouvrirDetail(b: Bien) {
+  libererDetail()
+  Object.assign(det, { ouvert: true, bien: b, chargement: true })
+  try {
+    const liste = b.nbPhotos ? await api<{ id: number }[]>(`/patrimoine/inventaire/${b.id}/photos`) : []
+    const [photos, facture] = await Promise.all([
+      Promise.all(liste.map(async p => ({ id: p.id,
+        url: URL.createObjectURL(await api<Blob>(`/patrimoine/inventaire/${b.id}/photos/${p.id}`, { responseType: 'blob' })) }))),
+      b.factureNom ? api<Blob>(`/patrimoine/inventaire/${b.id}/facture`, { responseType: 'blob' }) : Promise.resolve(null),
+    ])
+    if (det.bien?.id !== b.id) { photos.forEach(p => URL.revokeObjectURL(p.url)); return }
+    det.photos = photos
+    det.facture = facture ? { url: URL.createObjectURL(facture), type: facture.type || b.factureType || '' } : null
+  } catch (e) {
+    erreur.value = messageErreurApi(e, "Le détail du bien n'a pas pu être chargé.")
+  } finally {
+    det.chargement = false
+  }
+}
+watch(() => det.ouvert, o => { if (!o) libererDetail() })
+/** Clic sur une ligne : ouvre la fiche, sauf sur une case, un bouton ou un lien de la ligne. */
+function clicLigne(ev: MouseEvent, { item }: { item: Bien }) {
+  if ((ev.target as HTMLElement).closest('button, a, input, .v-selection-control, .v-chip--link')) return
+  ouvrirDetail(item)
+}
+/** État physique, mis à jour par la logistique à tout moment (constat sans effet comptable). */
+const ETATS = ['Neuf', 'Bon état', 'Usagé', 'Mauvais état', 'En panne', 'Hors service']
+const etatEdite = ref<string | null>(null)
+const etatEnCours = ref(false)
+watch(() => det.bien, b => { etatEdite.value = b?.etat ?? null })
+async function enregistrerEtat() {
+  const b = det.bien
+  if (!b) return
+  etatEnCours.value = true
+  erreur.value = ''
+  try {
+    const r = await api<Bien>(`/patrimoine/inventaire/${b.id}/etat`, { method: 'PUT', body: { etat: etatEdite.value || null } })
+    Object.assign(b, r)
+    const ligne = biens.value.find(x => x.id === b.id)
+    if (ligne && ligne !== b) Object.assign(ligne, r)
+    succes.value = `État de ${b.code} : ${r.etat ?? 'non renseigné'}.`
+  } catch (e) {
+    erreur.value = messageErreurApi(e, "L'état n'a pas été enregistré.")
+  } finally {
+    etatEnCours.value = false
+  }
+}
+const dateFr = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('fr-FR') : '—')
+
 const lieux = computed(() => [...new Set(biens.value.map(lieu))].sort())
 const filtres = computed(() => {
   const q = recherche.value.trim().toLowerCase()
@@ -210,7 +267,7 @@ function ouvrirValorisation(b: Bien, lot: Bien[] = []) {
   Object.assign(val, { ouvert: true, bien: b, valeurUsd: reclassement ? b.valeurUsd : null,
     dateAcquisition: reclassement ? (b.dateAcquisition ?? '') : '', dateMiseService: reclassement ? (b.dateMiseService ?? '') : '',
     categorie: b.categorie, dureeMois: b.dureeMois, fournisseur: '', numeroSerie: '', enCours: false, erreur: '', lot, fait: 0,
-    facture: null, durable: true, reclassement })
+    facture: null, durable: reclassement ? true : b.amortissable, reclassement })
 }
 /** Biens cochés encore à valoriser : même valeur unitaire, même date et même fiche pour chacun (ex. 103 chaises identiques). */
 const lotAValoriser = computed(() => biens.value.filter(b => selection.value.includes(b.id) && b.statut === 'A_VALORISER'))
@@ -227,7 +284,33 @@ function ouvrirValorisationLot() {
 watch(() => val.categorie, (c, avant) => {
   if (avant && c !== avant) val.dureeMois = CATEGORIES.find(x => x.value === c)?.duree ?? val.dureeMois
 })
-const sousSeuil = computed(() => !val.durable)
+/** Lot à valoriser : chaque bien suit sa propre case « Amortissable » (colonne de la liste). */
+const lotMixte = computed(() => val.lot.length > 1 && !val.reclassement)
+const lotNonAmortissables = computed(() => val.lot.filter(b => !b.amortissable).length)
+const sousSeuil = computed(() => lotMixte.value ? lotNonAmortissables.value === val.lot.length : !val.durable)
+
+// ── Case « Amortissable » de chaque ligne ──────────────────────────────────
+// Bien à valoriser : le choix est enregistré et suivi à la valorisation. Bien valorisé : cocher l'immobilise, décocher
+// le classe non amortissable (confirmation, décision du comptable ou du DFIN).
+const caseEnCours = ref<number | null>(null)
+const caseCochee = (b: Bien) => (b.statut === 'A_VALORISER' ? b.amortissable : b.statut === 'IMMOBILISE')
+// Décision comptable : seuls le comptable et le DFIN cochent ; la logistique voit la case en lecture seule.
+const caseModifiable = (_b: Bien) => peutClasser.value
+async function changerCase(b: Bien, coche: boolean) {
+  if (b.statut !== 'A_VALORISER') { demanderBascule(b, coche); return }
+  caseEnCours.value = b.id
+  erreur.value = ''
+  try {
+    const r = await api<Bien>(`/patrimoine/inventaire/${b.id}/amortissable`, { method: 'PUT', body: { amortissable: coche } })
+    Object.assign(b, r)
+  } catch (e) {
+    erreur.value = messageErreurApi(e, "Le choix n'a pas été enregistré.")
+  } finally {
+    caseEnCours.value = null
+  }
+}
+/** Non amortissable (déjà classé, ou coché comme tel avant valorisation) : hors immobilisations. */
+const horsImmo = (b: Bien) => b.statut === 'PETIT_MATERIEL' || (b.statut === 'A_VALORISER' && !b.amortissable)
 async function valoriser() {
   if (!val.bien) return
   val.erreur = ''
@@ -244,7 +327,7 @@ async function valoriser() {
         valeurUsd: propre ? b.valeurUsd : val.valeurUsd,
         dateAcquisition: propre ? b.dateAcquisition : val.dateAcquisition,
         dateMiseService: propre ? b.dateMiseService : (val.dateMiseService || null),
-        amortissable: val.durable,
+        amortissable: lotMixte.value ? b.amortissable : val.durable,
         categorie: val.categorie, dureeMois: val.dureeMois, fournisseur: val.fournisseur || null,
         numeroSerie: cibles.length > 1 ? null : (val.numeroSerie || null),
       } })
@@ -253,7 +336,9 @@ async function valoriser() {
       val.fait++
     }
     const quoi = cibles.length > 1 ? `${cibles.length} biens` : val.bien.code
-    succes.value = sousSeuil.value
+    succes.value = lotMixte.value && lotNonAmortissables.value && !sousSeuil.value
+      ? `${quoi} valorisés : ${cibles.length - lotNonAmortissables.value} immobilisé(s) avec fiche d'amortissement, ${lotNonAmortissables.value} non amortissable(s) sans écriture.`
+      : sousSeuil.value
       ? `${quoi} : bien consommé dans l'exercice, non amortissable, suivi à l'inventaire sans écriture.`
       : `${quoi} : fiche d'amortissement créée et acquisition comptabilisée (contrepartie 1013)${cibles.length > 1 ? ', une pièce par bien' : ''}.`
     val.ouvert = false
@@ -386,10 +471,11 @@ async function imprimerEtiquettes() {
 
     <v-card class="classroom-card no-print">
       <v-data-table v-model="selection" :items="filtres" item-value="id" show-select select-strategy="all" :loading="chargement" items-per-page="50" density="comfortable"
-        no-data-text="Aucun bien."
+        no-data-text="Aucun bien." hover class="table-biens" @click:row="clicLigne"
         :headers="[
           { title: 'Code', key: 'code' }, { title: 'Désignation', key: 'libelle' }, { title: 'Emplacement', key: 'emplacementNom' },
           { title: 'Catégorie', key: 'categorie' }, { title: 'Durée', key: 'dureeMois' }, { title: 'Valeur', key: 'valeurUsd', align: 'end' },
+          { title: 'Amortissable', key: 'amortissable', sortable: false, align: 'center' },
           { title: 'Statut', key: 'statut' }, { title: '', key: 'actions', sortable: false, align: 'end' },
         ]">
         <template #[`item.code`]="{ item }"><code class="code-bien">{{ item.code }}</code></template>
@@ -398,23 +484,31 @@ async function imprimerEtiquettes() {
           <span v-else class="text-medium-emphasis font-italic">{{ item.localisation ? `${item.localisation} (non affecté)` : 'Non affecté' }}</span>
         </template>
         <template #[`item.categorie`]="{ item }">
-          <span v-if="item.statut === 'PETIT_MATERIEL'" class="text-medium-emphasis">Hors immobilisations</span>
+          <span v-if="horsImmo(item)" class="text-medium-emphasis">Hors immobilisations</span>
           <template v-else>{{ libCategorie(item.categorie) }}</template>
         </template>
-        <template #[`item.dureeMois`]="{ item }">{{ item.statut === 'PETIT_MATERIEL' ? '—' : duree(item.dureeMois) }}</template>
+        <template #[`item.dureeMois`]="{ item }">{{ horsImmo(item) ? '—' : duree(item.dureeMois) }}</template>
         <template #[`item.valeurUsd`]="{ item }">{{ item.valeurUsd == null ? '—' : usd(item.valeurUsd) }}</template>
+        <template #[`item.amortissable`]="{ item }">
+          <!-- Cochée : fiche d'amortissement et écriture ; décochée : suivi à l'inventaire sans écriture. -->
+          <v-checkbox-btn class="case-amort" :model-value="caseCochee(item)" color="success" density="compact"
+            :disabled="!caseModifiable(item) || caseEnCours !== null || bascule !== null"
+            :aria-label="`${item.code} amortissable`"
+            :title="caseModifiable(item) ? (caseCochee(item) ? 'Amortissable : décocher pour le suivre sans fiche' : 'Non amortissable : cocher pour créer sa fiche d\'amortissement')
+              : (caseCochee(item) ? 'Amortissable (décision du comptable ou du DFIN)' : 'Non amortissable (décision du comptable ou du DFIN)')"
+            @update:model-value="changerCase(item, !!$event)" />
+        </template>
         <template #[`item.statut`]="{ item }">
-          <!-- Le logisticien choisit lui-même : immobilisé (fiche, acquisition, dotations) ou non amortissable (extourne). -->
-          <div v-if="peutClasser && item.statut !== 'A_VALORISER'" class="bascule-statut">
-            <v-switch :model-value="item.statut === 'IMMOBILISE'" color="success" density="compact" hide-details inset
-              :loading="bascule === item.id" :disabled="bascule !== null" :aria-label="`Statut de ${item.code}`"
-              @update:model-value="demanderBascule(item, !!$event)" />
-            <span :class="item.statut === 'IMMOBILISE' ? 'text-success' : 'text-medium-emphasis'">
-              {{ item.statut === 'IMMOBILISE' ? 'Immobilisé' : 'Non amortissable' }}
-            </span>
+          <div class="statut-bien">
+            <v-chip size="small" variant="tonal" :color="STATUTS[item.statut].couleur"
+              :prepend-icon="item.statut === 'IMMOBILISE' ? 'mdi-check-circle-outline' : item.statut === 'PETIT_MATERIEL' ? 'mdi-minus-circle-outline' : 'mdi-clock-outline'">
+              {{ STATUTS[item.statut].titre }}
+            </v-chip>
+            <NuxtLink v-if="item.immobilisationReference" to="/patrimoine/immobilisations" class="fiche-lien"
+              :title="`Fiche d'amortissement ${item.immobilisationReference}`">
+              <v-icon icon="mdi-file-chart-outline" size="14" />{{ item.immobilisationReference }}
+            </NuxtLink>
           </div>
-          <v-chip v-else size="small" variant="tonal" :color="STATUTS[item.statut].couleur">{{ STATUTS[item.statut].titre }}</v-chip>
-          <NuxtLink v-if="item.immobilisationReference" to="/patrimoine/immobilisations" class="ml-1 text-caption">{{ item.immobilisationReference }}</NuxtLink>
         </template>
         <template #[`item.actions`]="{ item }">
           <div class="actions-bien">
@@ -503,7 +597,15 @@ async function imprimerEtiquettes() {
                 :hint="val.lot.length > 1 ? 'Jointe à chacun des biens du lot.' : 'Facultative ; elle peut aussi se joindre plus tard.'" persistent-hint />
             </v-col>
           </v-row>
-          <v-switch v-if="!val.reclassement" v-model="val.durable" color="primary" density="compact" hide-details class="mb-2"
+          <v-alert v-if="lotMixte" :type="lotNonAmortissables ? 'warning' : 'info'" variant="tonal" density="compact" class="mb-2">
+            Chaque bien suit sa case « Amortissable » de la liste :
+            {{ val.lot.length - lotNonAmortissables }} amortissable(s), {{ lotNonAmortissables }} non amortissable(s).
+          </v-alert>
+          <v-alert v-else-if="!val.reclassement && !peutClasser" :type="val.durable ? 'info' : 'warning'" variant="tonal" density="compact" class="mb-2"
+            :icon="val.durable ? 'mdi-chart-timeline-variant' : 'mdi-minus-circle-outline'">
+            {{ val.durable ? 'Bien amortissable' : 'Bien non amortissable' }}, selon la case cochée par le comptable ou le DFIN.
+          </v-alert>
+          <v-switch v-else-if="!val.reclassement" v-model="val.durable" color="primary" density="compact" hide-details class="mb-2"
             label="Bien durable, utilisé au-delà d'un exercice (amortissable)" />
           <v-alert v-if="sousSeuil" type="info" variant="tonal" density="compact">
             Bien consommé dans l'exercice : non amortissable, sans fiche ni écriture (passé en charge à l'achat) ; il reste
@@ -565,6 +667,63 @@ async function imprimerEtiquettes() {
     </v-dialog>
 
     <!-- Photos du bien -->
+    <v-dialog v-model="det.ouvert" max-width="820" scrollable>
+      <v-card v-if="det.bien" class="pa-2 detail-bien">
+        <v-card-title class="d-flex align-center ga-2 font-weight-bold">
+          <v-icon icon="mdi-package-variant-closed" color="primary" />{{ det.bien.libelle }}
+          <v-spacer />
+          <v-chip size="small" variant="tonal" :color="STATUTS[det.bien.statut].couleur">{{ STATUTS[det.bien.statut].titre }}</v-chip>
+        </v-card-title>
+        <v-card-subtitle><code>{{ det.bien.code }}</code></v-card-subtitle>
+        <v-card-text>
+          <div class="detail-grille">
+            <div><span>Emplacement</span><strong>{{ det.bien.emplacementNom ?? det.bien.localisation ?? 'Non affecté' }}</strong></div>
+            <div><span>Catégorie</span><strong>{{ horsImmo(det.bien) ? 'Hors immobilisations' : libCategorie(det.bien.categorie) }}</strong></div>
+            <div><span>Amortissable</span><strong>{{ caseCochee(det.bien) ? 'Oui' : 'Non' }}</strong></div>
+            <div><span>Durée d'amortissement</span><strong>{{ horsImmo(det.bien) ? '—' : duree(det.bien.dureeMois) }}</strong></div>
+            <div><span>Valeur d'acquisition</span><strong>{{ det.bien.valeurUsd == null ? '—' : usd(det.bien.valeurUsd) }}</strong></div>
+            <div><span>Date d'acquisition</span><strong>{{ dateFr(det.bien.dateAcquisition) }}</strong></div>
+            <div><span>Mise en service</span><strong>{{ dateFr(det.bien.dateMiseService) }}</strong></div>
+            <div v-if="peutEcrire" class="detail-etat"><span>État du bien</span>
+              <div class="d-flex align-center ga-2">
+                <v-combobox v-model="etatEdite" :items="ETATS" density="compact" variant="outlined" hide-details placeholder="État" />
+                <v-btn size="small" color="primary" variant="flat" :loading="etatEnCours" :disabled="(etatEdite || null) === (det.bien.etat || null)"
+                  @click="enregistrerEtat">Enregistrer</v-btn>
+              </div>
+            </div>
+            <div v-else><span>État du bien</span><strong>{{ det.bien.etat || '—' }}</strong></div>
+            <div v-if="det.bien.source"><span>Source</span><strong>{{ det.bien.source }}{{ det.bien.ligneSource ? ` · ligne ${det.bien.ligneSource}` : '' }}</strong></div>
+            <div v-if="det.bien.immobilisationReference"><span>Fiche d'amortissement</span>
+              <NuxtLink to="/patrimoine/immobilisations" class="fiche-lien"><v-icon icon="mdi-file-chart-outline" size="14" />{{ det.bien.immobilisationReference }}</NuxtLink></div>
+          </div>
+
+          <h4 class="detail-titre"><v-icon icon="mdi-camera-outline" size="18" />Photos ({{ det.bien.nbPhotos }})</h4>
+          <v-progress-linear v-if="det.chargement" indeterminate color="primary" class="mb-2" />
+          <div v-if="det.photos.length" class="photos">
+            <div v-for="p in det.photos" :key="p.id" class="photo"><img :src="p.url" alt="Photo du bien" @click="det.grande = p.url"></div>
+          </div>
+          <p v-else-if="!det.chargement" class="text-medium-emphasis mb-0">Aucune photo.</p>
+          <img v-if="det.grande" :src="det.grande" alt="Photo agrandie" class="photo-grande" @click="det.grande = null">
+
+          <h4 class="detail-titre"><v-icon icon="mdi-file-document-outline" size="18" />Facture</h4>
+          <template v-if="det.facture">
+            <img v-if="det.facture.type.startsWith('image/')" :src="det.facture.url" :alt="`Facture ${det.bien.factureNom}`" class="detail-facture">
+            <iframe v-else :src="det.facture.url" :title="`Facture ${det.bien.factureNom}`" class="detail-facture detail-facture--pdf" />
+            <v-btn class="mt-2" size="small" variant="tonal" color="primary" prepend-icon="mdi-open-in-new" @click="voirFacture(det.bien)">
+              Ouvrir {{ det.bien.factureNom }}
+            </v-btn>
+          </template>
+          <p v-else-if="!det.chargement" class="text-medium-emphasis mb-0">Aucune facture jointe.</p>
+        </v-card-text>
+        <v-card-actions>
+          <v-btn v-if="peutEcrire || det.bien.nbPhotos" variant="text" prepend-icon="mdi-camera-outline" @click="ouvrirPhotos(det.bien); det.ouvert = false">
+            {{ peutEcrire ? 'Gérer les photos' : 'Photos' }}
+          </v-btn>
+          <v-spacer /><v-btn variant="text" @click="det.ouvert = false">Fermer</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <v-dialog v-model="ph.ouvert" max-width="760">
       <v-card class="pa-2">
         <v-card-title class="font-weight-bold">Photos · {{ ph.bien?.libelle }}</v-card-title>
@@ -602,7 +761,23 @@ async function imprimerEtiquettes() {
 .photo-grande { display: block; width: 100%; max-height: 70vh; object-fit: contain; margin-top: 14px; border-radius: 14px; cursor: zoom-out; }
 .code-bien { font-size: 0.78rem; white-space: nowrap; }
 .etiquettes { display: none; }
-.bascule-statut { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: .85rem; }
+.case-amort { justify-content: center; }
+.table-biens :deep(tbody tr) { cursor: pointer; }
+.detail-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 18px; margin-bottom: 18px; }
+.detail-grille > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px; background: rgba(var(--v-theme-on-surface), .04); }
+.detail-grille span { font-size: .72rem; text-transform: uppercase; letter-spacing: .5px; opacity: .65; }
+.detail-grille strong { font-size: .92rem; }
+.detail-grille .fiche-lien { align-self: flex-start; }
+.detail-etat { grid-column: span 2; }
+@media (max-width: 600px) { .detail-etat { grid-column: auto; } }
+.detail-titre { display: flex; align-items: center; gap: 6px; margin: 16px 0 8px; font-size: .95rem; }
+.detail-facture { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 12px; border: 1px solid rgba(var(--v-theme-on-surface), .12); background: #fff; }
+.detail-facture--pdf { height: 60vh; }
+.statut-bien { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 4px 0; }
+.fiche-lien { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: .72rem; font-weight: 600;
+  white-space: nowrap; text-decoration: none; color: rgb(var(--v-theme-primary)); background: rgba(var(--v-theme-primary), .08);
+  border: 1px solid rgba(var(--v-theme-primary), .2); }
+.fiche-lien:hover { background: rgba(var(--v-theme-primary), .16); }
 </style>
 
 <style>

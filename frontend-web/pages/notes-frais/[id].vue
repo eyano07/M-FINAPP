@@ -1025,9 +1025,13 @@ const peutGererPieces = computed(() => !surCopie.value &&
                 </v-chip>
               </div>
               <span class="nd-ligne__montant">
-                <template v-if="l.soumisTva && l.montantTtc">
-                  HT {{ fmtMontant(l.montantHtTotal ?? l.montant) }} · TTC {{ fmtMontant(l.montantTtc) }} {{ note.devise || 'CDF' }}
-                </template>
+                <span v-if="l.soumisTva && l.montantTtc" class="nd-tva">
+                  <span class="nd-tva__ttc"><small>TTC</small>{{ fmtMontant(l.montantTtc) }} {{ note.devise || 'CDF' }}</span>
+                  <span class="nd-tva__detail">
+                    <span class="nd-tva__pill"><small>HT</small>{{ fmtMontant(l.montantHtTotal ?? l.montant) }}</span>
+                    <span class="nd-tva__pill nd-tva__pill--tva"><small>TVA</small>{{ fmtMontant(Number(l.montantTtc) - Number(l.montantHtTotal ?? l.montant)) }}</span>
+                  </span>
+                </span>
                 <template v-else-if="l.achatMarchandise && l.montantHtTotal">
                   {{ fmtMontant(l.montantHtTotal) }} {{ note.devise || 'CDF' }}
                 </template>
@@ -1572,6 +1576,16 @@ const peutGererPieces = computed(() => !surCopie.value &&
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Ligne soumise à TVA : TTC en grand, HT et TVA en pastilles dessous. */
+.nd-tva { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.nd-tva__ttc { display: inline-flex; align-items: baseline; gap: 6px; font-size: 1.05rem; font-weight: 800; }
+.nd-tva__ttc small, .nd-tva__pill small { font-size: 0.62rem; font-weight: 800; letter-spacing: .6px; opacity: .7; }
+.nd-tva__ttc small { padding: 1px 6px; border-radius: 6px; background: rgba(var(--v-theme-primary), .12); color: rgb(var(--v-theme-primary)); opacity: 1; }
+.nd-tva__detail { display: inline-flex; gap: 6px; }
+.nd-tva__pill { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+  background: rgba(var(--v-theme-on-surface), .07); border: 1px solid rgba(var(--v-theme-on-surface), .14); }
+.nd-tva__pill--tva { color: rgb(var(--v-theme-info)); background: rgba(var(--v-theme-info), .12); border-color: rgba(var(--v-theme-info), .35); }
+.nd-tva__pill--tva small { opacity: .85; }
 .nd-lignes-total {
   display: flex;
   align-items: center;

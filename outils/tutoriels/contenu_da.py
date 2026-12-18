@@ -13,7 +13,7 @@ META = {
 }
 
 CAPTURES = [
-    {'nom': 'd01_tableau_bord', 'url': '/dashboard'},
+    {'nom': 'd01_tableau_bord', 'url': '/dashboard', 'attente': 8000},
     {'nom': 'd02_notes', 'url': '/notes-frais'},
     {'nom': 'd03_seuils', 'url': '/notes-frais/parametres-priorite'},
     {'nom': 'd04_budgets', 'url': '/budgets'},
