@@ -34,7 +34,7 @@ interface Reglement {
   paiePayee: boolean
   versements: Versement[]
   notesAnnulees: NoteResume[]
-  /** Tous les bulletins validés ont leur pièce de paie ; faux en mode manuel tant que le DFIN n'a pas comptabilisé. */
+  /** Tous les bulletins validés ont leur pièce de paie (écrite au paiement de la note de paie). */
   comptabilisee: boolean
 }
 
@@ -153,8 +153,7 @@ const etape = computed(() => {
   if (!e) return ''
   if (!e.bulletinsValides && !e.bulletinsBrouillon) return 'Aucun bulletin pour ce mois.'
   if (e.bulletinsBrouillon) return `${e.bulletinsBrouillon} bulletin(s) encore en brouillon : validez-les ou annulez-les.`
-  if (!e.cloture) return 'Le DFIN clôture la paie du mois (en mode automatique, elle est alors constatée en comptabilité) ; la note de paie peut ensuite être créée.'
-  if (!e.comptabilisee && !e.notePaie && e.bulletinsEligibles) return 'Paie clôturée, pas encore comptabilisée (mode manuel) : le DFIN la comptabilise par « Comptabiliser la paie » ; la note de paie peut déjà être créée.'
+  if (!e.cloture) return 'Le DFIN clôture la paie du mois ; la note de paie peut ensuite être créée.'
   if (!e.notePaie) return e.bulletinsEligibles ? 'Créez la note de paie du mois.' : 'Ce mois a été comptabilisé avant la mise en place des notes de paie.'
   if (!e.paiePayee) return 'Note de paie en circuit : vérification DFIN, approbation DA, puis paiement par la trésorerie.'
   return 'Paie payée : créez les notes de versement fiscal.'
@@ -187,7 +186,7 @@ const etape = computed(() => {
             {{ etat.bulletinsEligibles }} agent(s) · débit du compte de chaque agent (42211…) ·
             {{ etat.comptabilisee
               ? 'la paie est constatée au journal PAIE, le paiement solde les salaires nets'
-              : 'paie pas encore comptabilisée : à défaut du DFIN, le paiement de la note écrira la constatation' }}
+              : 'la paie sera comptabilisée au paiement de la note, à la date du paiement' }}
           </span>
         </div>
         <span class="rp-montant">{{ fmtUsd(etat.notePaie?.montant ?? etat.totalNet) }}</span>
