@@ -60,6 +60,7 @@ public class AdminController {
     private final InstanceService instance;
     private final ActionsDistantesService relais;
     private final TauxTvaService tauxTvaService;
+    private final com.mbsc.finapp.service.CotisationsEtatService cotisationsEtatService;
     private final ParametresEntrepriseService parametresService;
     private final ModuleConfigService moduleConfigService;
     private final PermissionService permissionService;
@@ -160,6 +161,30 @@ public class AdminController {
     @PutMapping("/admin/taux-tva/assujettissement")
     public TauxTvaResponse definirAssujettissementTva(@Valid @RequestBody AssujettissementTvaRequest req) {
         return tauxTvaService.definirAssujettissement(req.assujetti());
+    }
+
+    /** Panneaux IPR, INSS et INPP du tableau de bord : affichés ou masqués (ADMIN). */
+    @GetMapping("/admin/panneaux-cotisations")
+    public com.mbsc.finapp.service.CotisationsEtatService.VisibiliteResponse panneauxCotisations() {
+        return cotisationsEtatService.visibilite();
+    }
+
+    /** Mode « Fiscalité fixe » : montants mensuels IPR, INSS et INPP fixés par l'administrateur (ADMIN). */
+    @GetMapping("/admin/fiscalite-fixe")
+    public com.mbsc.finapp.service.CotisationsEtatService.FiscaliteFixe fiscaliteFixe() {
+        return cotisationsEtatService.fiscaliteFixe();
+    }
+
+    @PutMapping("/admin/fiscalite-fixe")
+    public com.mbsc.finapp.service.CotisationsEtatService.FiscaliteFixe definirFiscaliteFixe(
+            @RequestBody com.mbsc.finapp.service.CotisationsEtatService.FiscaliteFixe f) {
+        return cotisationsEtatService.definirFiscaliteFixe(f);
+    }
+
+    @PutMapping("/admin/panneaux-cotisations")
+    public com.mbsc.finapp.service.CotisationsEtatService.VisibiliteResponse definirPanneauxCotisations(
+            @RequestBody com.mbsc.finapp.service.CotisationsEtatService.Visibilite v) {
+        return cotisationsEtatService.definirVisibilite(v);
     }
 
     // ---------------------------------------------------------------------

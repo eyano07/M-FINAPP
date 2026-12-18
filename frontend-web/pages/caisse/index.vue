@@ -281,6 +281,13 @@ async function charger() {
     loading.value = false
   }
   await Promise.all([chargerNotes(), chargerRetours()])
+  // Arrivée depuis la fiche d'une note (bouton « Payer ») : ouvre directement son décaissement.
+  const idAPayer = Number(useRoute().query.payer)
+  if (idAPayer) {
+    const noteAPayer = notesAPayer.value.find((n) => n.id === idAPayer)
+    if (noteAPayer && auth.hasRole('CAISSIER')) payerNoteDepuisListe(noteAPayer)
+    await navigateTo({ path: '/caisse' }, { replace: true })
+  }
 }
 
 // ── Virement interne banque <-> caisse (03/12/2026), par le compte 585 ──────

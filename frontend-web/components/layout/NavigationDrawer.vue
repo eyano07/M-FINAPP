@@ -91,6 +91,8 @@ const items: NavItem[] = [
   // Arbitrage de tresorerie : le DA y fixe la reserve minimale a preserver
   // par priorite de note (voir ParametresPrioriteNote cote backend).
   { title: 'Seuils de priorité', icon: 'mdi-tune-vertical', to: '/notes-frais/parametres-priorite', roles: ['DA'] },
+  // Charges préconfigurées des notes de frais (18/12/2026) : le DFIN les tient ; l'administrateur les retrouve dans Configuration.
+  { title: 'Charges des notes de frais', icon: 'mdi-tag-multiple-outline', to: '/admin/charges', roles: ['DFIN'] },
   // Messagerie interne : dans la barre du haut (01/12/2026, components/layout/AppBar.vue), plus dans ce menu.
   // Ni role ni module : accessible a tout compte authentifie, comme /profil
   // (auto-service, pas une fonctionnalite metier a activer/desactiver).
@@ -138,6 +140,7 @@ const comptabiliteItems: NavItem[] = [
 const venteItems: NavItem[] = [
   { title: 'Ventes', icon: 'mdi-cart-outline', to: '/ventes', module: 'VENTES' },
   { title: 'Clients', icon: 'mdi-account-multiple-outline', to: '/ventes/clients', module: 'VENTES' },
+  { title: 'Analyse des ventes', icon: 'mdi-chart-box-outline', to: '/ventes/analyses', module: 'VENTES', roles: ['COMPTABLE', 'DFIN', 'DA', 'DG', 'ADMIN'] },
 ]
 
 // Le caissier garde le module LOGISTIQUE en LECTURE — V29 le lui a accorde

@@ -26,6 +26,10 @@ public interface BulletinPaieRepository extends JpaRepository<BulletinPaie, Long
         """)
     List<BulletinPaie> findByPeriodeAndStatut(Integer mois, Integer annee, StatutBulletin statut);
 
+    /** Périodes {annee, mois} qui ont au moins un bulletin au statut donné (panneaux des cotisations à l'État). */
+    @Query("SELECT DISTINCT b.annee, b.mois FROM BulletinPaie b WHERE b.statut = :statut")
+    List<Object[]> findPeriodesAvecStatut(StatutBulletin statut);
+
     @Query("SELECT b FROM BulletinPaie b JOIN FETCH b.employe WHERE b.noteFraisPaie.id = :noteId ORDER BY b.employe.nomComplet")
     List<BulletinPaie> findByNoteFraisPaieId(Long noteId);
 

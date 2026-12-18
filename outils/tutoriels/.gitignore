@@ -1,0 +1,6 @@
+# Environnement Python, captures brutes et annotées, HTML intermédiaire : régénérés à chaque exécution
+.venv/
+captures/
+annotees/
+__pycache__/
+*.html

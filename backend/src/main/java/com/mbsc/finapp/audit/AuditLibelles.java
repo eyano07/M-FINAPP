@@ -71,6 +71,9 @@ public final class AuditLibelles {
         r("POST", "/admin/taux-change", "Enregistrement d'un taux de change");
         r("POST", "/admin/taux-tva", "Enregistrement d'un taux de TVA");
         r("PUT", "/admin/taux-tva/assujettissement", "Modification de l'assujettissement à la TVA");
+        r("PUT", "/admin/panneaux-cotisations", "Affichage des panneaux IPR, INSS, INPP et ONEM du tableau de bord");
+        r("PUT", "/admin/fiscalite-fixe", "Modification de la fiscalité fixe (montants mensuels IPR, INSS, INPP et ONEM)");
+        r("POST", "/tableau-de-bord/cotisations-etat/{}/{}/{}/note", "Création de la note de versement {0} de {2}/{1} (fiscalité fixe)");
         r("POST", "/admin/users", "Création d'un utilisateur");
         r("PUT", "/admin/users/{}", "Modification d'un utilisateur");
         r("PATCH", "/admin/users/{}/actif", "Activation ou désactivation d'un utilisateur");
@@ -180,6 +183,8 @@ public final class AuditLibelles {
         r("PUT", "/patrimoine/inventaires/{}/lignes/{}", "Constat d'un bien à l'inventaire");
         r("POST", "/comptabilite/inventaires/immobilisations/{}/valider", "Validation d'un inventaire des immobilisations");
         r("POST", "/patrimoine/inventaires/{}/annuler", "Abandon d'un inventaire des immobilisations");
+        r("PUT", "/patrimoine/inventaire/{}/etat", "Mise à jour de l'état d'un bien inventorié");
+        r("PUT", "/patrimoine/inventaire/{}/amortissable", "Choix « amortissable » ou non d'un bien inventorié");
         r("POST", "/profil/double-auth/demarrer", "Début d'activation de la double authentification");
         r("POST", "/profil/double-auth/confirmer", "Activation de la double authentification");
         r("POST", "/profil/double-auth/desactiver", "Désactivation de la double authentification");
@@ -261,6 +266,9 @@ public final class AuditLibelles {
         r("PUT", "/budgets/projets/{}/besoins", "Besoins du projet n° {0} modifiés par le comptable");
         r("DELETE", "/logistique/projets/{}/affectations/{}", "Affectation annulée (projet n° {0}, mouvement n° {1})");
         r("PUT", "/logistique/projets/{}/affectations/{}", "Affectation ajustée (projet n° {0}, mouvement n° {1})");
+        r("POST", "/notes-frais/charges-predefinies", "Création d'une charge préconfigurée des notes de frais");
+        r("PUT", "/notes-frais/charges-predefinies/{}", "Modification de la charge préconfigurée n° {0}");
+        r("DELETE", "/notes-frais/charges-predefinies/{}", "Suppression de la charge préconfigurée n° {0}");
         r("POST", "/caisse/virements", "Virement interne banque / caisse");
         r("POST", "/budgets/projets/{}/retourner", "Projet n° {0} retourné à la logistique");
         r("POST", "/budgets/projets/{}/budget", "Création du budget du projet n° {0}");

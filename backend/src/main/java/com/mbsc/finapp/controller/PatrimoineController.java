@@ -182,6 +182,18 @@ public class PatrimoineController {
         return inventaire.corriger(id, req);
     }
 
+    @org.springframework.web.bind.annotation.PutMapping("/inventaire/{id}/etat")
+    public com.mbsc.finapp.service.patrimoine.InventairePatrimoineService.Bien definirEtat(@PathVariable Long id,
+            @jakarta.validation.Valid @RequestBody com.mbsc.finapp.service.patrimoine.InventairePatrimoineService.EtatRequest req) {
+        return inventaire.definirEtat(id, req);
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/inventaire/{id}/amortissable")
+    public com.mbsc.finapp.service.patrimoine.InventairePatrimoineService.Bien definirAmortissable(@PathVariable Long id,
+            @jakarta.validation.Valid @RequestBody com.mbsc.finapp.service.patrimoine.InventairePatrimoineService.AmortissableRequest req) {
+        return inventaire.definirAmortissable(id, req);
+    }
+
     @PostMapping("/inventaire/{id}/declassement")
     public com.mbsc.finapp.service.patrimoine.InventairePatrimoineService.Bien declasser(@PathVariable Long id) {
         return inventaire.declasser(id);

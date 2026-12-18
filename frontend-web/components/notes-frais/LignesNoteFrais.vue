@@ -105,8 +105,16 @@ const articlesOptions = computed(() =>
 interface CompteProjet { numero: string, libelle: string, unite: string | null, prixUnitaireUsd: number | null }
 const comptesProjet = ref(new Map<string, CompteProjet>())
 const tauxDuJour = ref(0)
+// Charges préconfigurées par le DFIN (18/12/2026) : choisir « Carburant groupe électrogène » remplit son compte.
+interface ChargePredefinie { id: number, libelle: string, compteNumero: string, compteLibelle: string, description: string | null }
+const charges = ref<ChargePredefinie[]>([])
+const chargesOptions = computed(() => charges.value.map(c => ({ title: c.libelle, value: c.compteNumero,
+  props: { subtitle: `${c.compteNumero} — ${c.compteLibelle}` } })))
 onMounted(async () => {
   if (estEncaissement.value) return
+  try {
+    charges.value = await api<ChargePredefinie[]>('/notes-frais/charges-predefinies')
+  } catch { /* sans la liste, le compte se choisit directement */ }
   try {
     const liste = await api<CompteProjet[]>('/notes-frais/comptes-projet')
     comptesProjet.value = new Map(liste.map(c => [c.numero, c]))
@@ -321,6 +329,20 @@ function fmt(v: number) {
           Compte imputé automatiquement : le compte de stock de l'article
         </div>
         <template v-else>
+          <v-autocomplete
+            v-if="!estEncaissement && charges.length"
+            :model-value="charges.some(c => c.compteNumero === ligne.compteImputation) ? ligne.compteImputation : null"
+            :items="chargesOptions"
+            label="Charge"
+            placeholder="Choisir une charge (le compte se remplit)"
+            prepend-inner-icon="mdi-tag-outline"
+            variant="outlined"
+            density="comfortable"
+            hide-details="auto"
+            clearable
+            class="mb-2"
+            @update:model-value="(v: string | null) => onCompteChange(index, v)"
+          />
           <ComptabiliteSelecteurCompte
             :model-value="ligne.compteImputation"
             label="Compte (optionnel)"

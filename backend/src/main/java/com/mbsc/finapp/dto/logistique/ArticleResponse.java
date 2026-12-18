@@ -34,7 +34,12 @@ public record ArticleResponse(
     boolean sansConsigne,
     /** Fournisseur habituel (V171), facultatif. */
     Long fournisseurId,
-    String fournisseurNom
+    String fournisseurNom,
+    /** Intitulés des comptes de l'article, pour sa fiche de détail (18/12/2026). */
+    String compteStockLibelle,
+    String compteChargeLibelle,
+    String compteProduitLibelle,
+    String compteAchatLibelle
 ) {
     public static ArticleResponse from(Article a) {
         var entrepot = a.getEntrepot();
@@ -61,7 +66,11 @@ public record ArticleResponse(
             a.estVendable(),
             a.isSansConsigne(),
             a.getFournisseur() == null ? null : a.getFournisseur().getId(),
-            a.getFournisseur() == null ? null : a.getFournisseur().getNom()
+            a.getFournisseur() == null ? null : a.getFournisseur().getNom(),
+            a.getCompteStock() == null ? null : a.getCompteStock().getLibelle(),
+            a.getCompteCharge() == null ? null : a.getCompteCharge().getLibelle(),
+            a.getCompteProduit() == null ? null : a.getCompteProduit().getLibelle(),
+            a.getCompteAchat() == null ? null : a.getCompteAchat().getLibelle()
         );
     }
 }

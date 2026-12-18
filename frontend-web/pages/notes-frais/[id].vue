@@ -251,6 +251,8 @@ const peutModifierObjet = computed(() => !surCopie.value && isDFIN.value && stat
 const peutValiderRejeter = computed(() => !actionEnAttente.value && isDA.value && statut.value === 'VERIFIEE_DFIN')
 const peutPrioriser    = computed(() => !actionEnAttente.value && isDA.value && ['VALIDEE_DA', 'TRANSMISE_CAISSE'].includes(statut.value || ''))
 const peutTransmettre  = computed(() => !actionEnAttente.value && isDFIN.value && statut.value === 'VALIDEE_DA')
+// Le caissier paie une note transmise à la trésorerie : le bouton ouvre le décaissement de la caisse déjà pré-rempli.
+const peutPayer        = computed(() => !surCopie.value && auth.hasRole('CAISSIER') && statut.value === 'TRANSMISE_CAISSE')
 const peutAnnuler      = computed(() => !surCopie.value &&
   auth.hasAnyRole(['DIRECTEUR','COMPTABLE','CAISSIER','DFIN','RESP_RESTAURANT','RESP_CUISINE','RESP_BAR','LOGISTIQUE','ADMIN']) &&
   ['BROUILLON','SOUMISE','VERIFIEE_DFIN','VALIDEE_DA','REJETEE_DA'].includes(statut.value || ''))
@@ -1023,9 +1025,13 @@ const peutGererPieces = computed(() => !surCopie.value &&
                 </v-chip>
               </div>
               <span class="nd-ligne__montant">
-                <template v-if="l.soumisTva && l.montantTtc">
-                  HT {{ fmtMontant(l.montantHtTotal ?? l.montant) }} · TTC {{ fmtMontant(l.montantTtc) }} {{ note.devise || 'CDF' }}
-                </template>
+                <span v-if="l.soumisTva && l.montantTtc" class="nd-tva">
+                  <span class="nd-tva__ttc"><small>TTC</small>{{ fmtMontant(l.montantTtc) }} {{ note.devise || 'CDF' }}</span>
+                  <span class="nd-tva__detail">
+                    <span class="nd-tva__pill"><small>HT</small>{{ fmtMontant(l.montantHtTotal ?? l.montant) }}</span>
+                    <span class="nd-tva__pill nd-tva__pill--tva"><small>TVA</small>{{ fmtMontant(Number(l.montantTtc) - Number(l.montantHtTotal ?? l.montant)) }}</span>
+                  </span>
+                </span>
                 <template v-else-if="l.achatMarchandise && l.montantHtTotal">
                   {{ fmtMontant(l.montantHtTotal) }} {{ note.devise || 'CDF' }}
                 </template>
@@ -1276,6 +1282,11 @@ const peutGererPieces = computed(() => !surCopie.value &&
                 Transmettre à la trésorerie
               </v-btn>
 
+              <v-btn v-if="peutPayer" color="primary" block rounded="lg" elevation="0"
+                prepend-icon="mdi-cash-check" :disabled="busy" @click="navigateTo({ path: '/caisse', query: { payer: id } })">
+                Payer
+              </v-btn>
+
               <v-btn v-if="peutAnnuler" color="grey" block rounded="lg" variant="text"
                 prepend-icon="mdi-cancel" :loading="busy" @click="action('annuler')">
                 Annuler la note
@@ -1296,7 +1307,7 @@ const peutGererPieces = computed(() => !surCopie.value &&
                 Retirer la demande de retour
               </v-btn>
 
-              <div v-if="!peutSoumettre && !peutEncaisser && !peutVerifier && !peutValiderRejeter && !peutPrioriser && !peutTransmettre && !peutAnnuler && !peutReduire && !peutAnnulerRetour"
+              <div v-if="!peutSoumettre && !peutEncaisser && !peutVerifier && !peutValiderRejeter && !peutPrioriser && !peutTransmettre && !peutPayer && !peutAnnuler && !peutReduire && !peutAnnulerRetour"
                 class="nd-no-action">
                 <v-icon icon="mdi-lock-outline" size="20" color="color-mix(in srgb, var(--color-primary) 40%, var(--ink-faint))" />
                 <p>{{ messageAucuneAction }}</p>
@@ -1565,6 +1576,16 @@ const peutGererPieces = computed(() => !surCopie.value &&
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Ligne soumise à TVA : TTC en grand, HT et TVA en pastilles dessous. */
+.nd-tva { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.nd-tva__ttc { display: inline-flex; align-items: baseline; gap: 6px; font-size: 1.05rem; font-weight: 800; }
+.nd-tva__ttc small, .nd-tva__pill small { font-size: 0.62rem; font-weight: 800; letter-spacing: .6px; opacity: .7; }
+.nd-tva__ttc small { padding: 1px 6px; border-radius: 6px; background: rgba(var(--v-theme-primary), .12); color: rgb(var(--v-theme-primary)); opacity: 1; }
+.nd-tva__detail { display: inline-flex; gap: 6px; }
+.nd-tva__pill { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+  background: rgba(var(--v-theme-on-surface), .07); border: 1px solid rgba(var(--v-theme-on-surface), .14); }
+.nd-tva__pill--tva { color: rgb(var(--v-theme-info)); background: rgba(var(--v-theme-info), .12); border-color: rgba(var(--v-theme-info), .35); }
+.nd-tva__pill--tva small { opacity: .85; }
 .nd-lignes-total {
   display: flex;
   align-items: center;
