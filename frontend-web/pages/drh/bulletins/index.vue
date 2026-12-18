@@ -150,6 +150,9 @@ async function charger() {
   } finally {
     loading.value = false
   }
+  // Après chaque action (création, validation, annulation…), le panneau « Règlement de la paie » et la demande de
+  // clôture suivent la liste, sans recharger la page.
+  await Promise.all([reglement.value?.charger(), chargerDemande()])
 }
 onMounted(charger)
 watch([mois, annee], charger)
@@ -173,8 +176,6 @@ async function chargerDemande() {
     demande.value = null
   }
 }
-onMounted(chargerDemande)
-watch([mois, annee], chargerDemande)
 async function demanderCloture() {
   const confirme = await dialogues.confirmer({
     titre: `Demander la clôture de ${MOIS[mois.value - 1].toLowerCase()} ${annee.value} ?`,
@@ -349,8 +350,6 @@ async function cloturer() {
     // datée du jour où le caissier la paie.
     succes.value = `${res.length} bulletin(s) clôturé(s). La DRH peut créer la note de paie du mois : la paie sera comptabilisée au paiement de la note, à la date du paiement.`
     await charger()
-    await chargerDemande()
-    await reglement.value?.charger()
   } catch (e: any) {
     erreur.value = messageErreurApi(e, 'Échec de la clôture.')
   } finally {
