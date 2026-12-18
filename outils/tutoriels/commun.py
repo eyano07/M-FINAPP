@@ -10,7 +10,7 @@ def menu(y):
 BARRE_HAUT = [1240, 8, 196, 44]
 NOTIFS = [1360, 10, 40, 40]
 
-PIED = "Version 2.8 de l'application · captures du 4 décembre 2026, tableau de bord du 18 décembre 2026"
+PIED = "Version 2.8 de l'application · captures du 4 décembre 2026, tableau de bord et analyse des ventes du 18 décembre 2026"
 
 # Circuit d'une note de frais (décaissement), commun aux tutoriels DA, DFIN et Comptable.
 CIRCUIT_NOTE = {
@@ -68,3 +68,25 @@ def panneaux_etat(lien_paie=False):
 NON_CAPTURE_PANNEAUX = ("Panneaux « À payer à l'État » (IPR, INSS, INPP) du tableau de bord",
                         "le module DRH est désactivé dans la base des captures : les panneaux ne s'affichent pas. Ils sont "
                         "décrits d'après l'écran.")
+
+
+def section_analyse_ventes(img, fig_id):
+    """Section « Analyse des ventes » (module Ventes), commune au DFIN, au DA et au comptable (18/12/2026)."""
+    return {
+        'id': 'analyse_ventes', 'titre': 'Analyse des ventes',
+        'but': "Ventes › Analyse des ventes suit les ventes de marchandises et de services : meilleures et moins bonnes ventes, "
+               "marge par article et par catégorie, tendance du chiffre d'affaires, sur la période de votre choix.",
+        'figures': [
+          {'id': fig_id, 'img': img, 'recadrage': (0, 0, 1440, 900), 'legende': 'Ventes › Analyse des ventes',
+           'marques': [(1, ('FC',), 'g', 25), (2, ('Mois Période',), 'd', 25), (3, ('Date de référence',), 'd', 25),
+                       (4, [280, 216, 274, 68], 'b', 25), (5, [566, 216, 274, 68], 'b', 25), (6, [854, 216, 274, 68], 'b', 25)],
+           'etapes': [
+             "[1] Affichez les montants en francs congolais ou en dollars ; choisissez [2] la <b>période</b> (semaine, mois, trimestre, "
+             "semestre, année) et [3] une date de référence : la période qui la contient est analysée.",
+             "En tête, [4] le <b>chiffre d'affaires</b> hors taxes, [5] le <b>coût des ventes</b> (coût réel sorti du stock à chaque vente, "
+             "nul pour un service), [6] la <b>marge brute</b> et le nombre d'unités vendues.",
+             "Dessous : la tendance du chiffre d'affaires jour par jour, les dix meilleures ventes, les moins vendus (un article "
+             "jamais vendu sur la période y figure), la répartition par catégorie, puis le top 10 des marges et le détail par catégorie.",
+           ]},
+        ],
+    }

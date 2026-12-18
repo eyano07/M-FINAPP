@@ -203,6 +203,22 @@ public interface VenteRepository extends JpaRepository<Vente, Long> {
     """)
     List<LigneVente> ligneVentesCartePeriode(@Param("du") LocalDate du, @Param("au") LocalDate au);
 
+    /**
+     * Lignes des ventes validées de marchandises et de services sur une période, pour l'analyse des ventes du module
+     * Ventes (voir VentesAnalyseService) ; la carte du restaurant a la sienne ({@link #ligneVentesCartePeriode}).
+     */
+    @Query("""
+        select l from LigneVente l
+        join fetch l.vente v
+        join fetch l.article a
+        left join fetch v.mouvement
+        where v.statut = com.mbsc.finapp.domain.enums.StatutVente.VALIDEE
+          and v.dateVente between :du and :au
+          and a.type in (com.mbsc.finapp.domain.enums.TypeArticle.MARCHANDISE, com.mbsc.finapp.domain.enums.TypeArticle.SERVICE)
+        order by v.dateVente
+    """)
+    List<LigneVente> ligneVentesMarchandisesServicesPeriode(@Param("du") LocalDate du, @Param("au") LocalDate au);
+
     // ---------------------------------------------------------------------
     // Commandes en attente (ventes BROUILLON) : stock mis de cote (V134)
     // ---------------------------------------------------------------------

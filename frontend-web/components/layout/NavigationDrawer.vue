@@ -138,6 +138,7 @@ const comptabiliteItems: NavItem[] = [
 const venteItems: NavItem[] = [
   { title: 'Ventes', icon: 'mdi-cart-outline', to: '/ventes', module: 'VENTES' },
   { title: 'Clients', icon: 'mdi-account-multiple-outline', to: '/ventes/clients', module: 'VENTES' },
+  { title: 'Analyse des ventes', icon: 'mdi-chart-box-outline', to: '/ventes/analyses', module: 'VENTES', roles: ['COMPTABLE', 'DFIN', 'DA', 'DG', 'ADMIN'] },
 ]
 
 // Le caissier garde le module LOGISTIQUE en LECTURE — V29 le lui a accorde

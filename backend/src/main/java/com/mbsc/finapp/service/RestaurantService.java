@@ -2309,6 +2309,19 @@ public class RestaurantService {
         List<LigneVente> lignes = venteRepository.ligneVentesCartePeriode(du, au).stream()
             .filter(l -> perimetre.autorise(l.getArticle().getType()))
             .toList();
+        return calculerAnalyse(du, au, lignes,
+            a -> TYPES_CARTE.contains(a.getType()) && a.isActif() && perimetre.autorise(a.getType()));
+    }
+
+    /**
+     * Calcul commun de l'analyse des ventes (coût historique réel de chaque ligne, marge par article et par catégorie,
+     * tendance journalière), partagé par la carte du restaurant et par l'analyse des ventes de marchandises et de
+     * services ({@link VentesAnalyseService}). Sans contrôle d'accès : il est porté par l'appelant.
+     *
+     * @param jamaisVendus articles à faire figurer même sans vente sur la période (« moins vendus »)
+     */
+    AnalyseVentesResponse calculerAnalyse(LocalDate du, LocalDate au, List<LigneVente> lignes,
+                                          java.util.function.Predicate<Article> jamaisVendus) {
 
         // Cout reel de chaque (mouvement, article) : un seul aller-retour en
         // base pour toutes les ventes de la periode plutot qu'un par ligne.
@@ -2393,7 +2406,7 @@ public class RestaurantService {
         // ferait une simple agregation des lignes de vente) le cacherait
         // derriere les articles vendus au moins une fois.
         for (Article a : articleRepository.findAll()) {
-            if (!TYPES_CARTE.contains(a.getType()) || !a.isActif() || !perimetre.autorise(a.getType())) continue;
+            if (!jamaisVendus.test(a)) continue;
             parArticleId.putIfAbsent(a.getId(), new Cumul(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));
         }
 

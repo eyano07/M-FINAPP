@@ -12,7 +12,7 @@ META = {
     'titre_couv': 'La logistique<br>dans M-FINAPP',
     'sous_titre': "Tutoriel illustré pour les rôles Logistique et Gestionnaire du patrimoine : catalogue, entrepôts, stock, projets, "
                   "patrimoine, transport et messagerie.",
-    'pied': "Version 2.8 de l'application · captures du 3 décembre 2026, demande d'achat et biens du 18 décembre 2026",
+    'pied': "Version 2.8 de l'application · captures du 3 décembre 2026, demande d'achat, biens et détail d'un article du 18 décembre 2026",
     'pied_page': 'Tutoriel logistique',
     'compte': "Les captures ont été prises avec le compte d'un agent de l'approvisionnement ayant les rôles LOGISTIQUE et "
               "GEST_PATRIMOINE ; selon vos droits, certaines entrées peuvent ne pas apparaître.",
@@ -26,6 +26,8 @@ CAPTURES = [
     {'nom': '01_tableau_bord', 'url': '/logistique'},
     {'nom': '02_articles', 'url': '/logistique/articles'},
     {'nom': '02b_nouvel_article', 'url': '/logistique/articles', 'actions': [('bouton', 'Nouvel article')]},
+    {'nom': '02c_detail_article', 'url': '/logistique/articles', 'hauteur': 1000, 'attente': 6000,
+     'actions': [('css', '.table-articles tbody tr td:nth-child(2)'), ('attendre', 2500)]},
     {'nom': '04_entrepots', 'url': '/logistique/entrepots'},
     {'nom': '05_inventaires', 'url': '/logistique/inventaires'},
     {'nom': '06_fournisseurs', 'url': '/logistique/fournisseurs'},
@@ -94,6 +96,13 @@ SECTIONS = [
          "Les onglets [1] <b>Articles</b> et [2] <b>Services</b> passent d'une liste à l'autre.",
          "[4] Recherchez par code ou libellé ; [5] filtrez les articles actifs ou archivés.",
          "[3] <b>Nouvel article</b> ouvre la fiche de création (ci-dessous).",
+       ]},
+      {'id': 'f02c', 'img': '02c_detail_article', 'recadrage': (300, 90, 1140, 910), 'legende': "Articles › détail d'un article",
+       'marques': [(1, [343, 433, 754, 384], 'g', 25), (2, [333, 848, 92, 34], 'd', 30)],
+       'etapes': [
+         "Un clic sur une ligne de la liste ouvre le <b>détail de l'article</b> : unité, catégorie, entrepôt, fournisseur habituel, prix de vente et d'achat, stock minimum, quantité en stock et valeur du stock.",
+         "[1] Les <b>comptes de l'article</b> : vente (crédité à la vente), achat (débité au paiement d'un achat), stock (entrées et sorties au coût moyen), variation de stock (coût des marchandises vendues) et, pour un article soumis, la TVA collectée (4431) et la TVA récupérable (4452).",
+         "[2] <b>Modifier</b> ouvre la fiche de l'article.",
        ]},
       {'id': 'f02b', 'img': '02b_nouvel_article', 'legende': 'Fiche « Nouvel article »',
        'marques': [(1, [460, 159, 501, 48], 'g', 60), (2, ('Libellé *',), 'g', 60), (3, ('Unité de mesure',), 'g', 60),

@@ -28,6 +28,15 @@ public class VenteController {
 
     private final VenteService service;
     private final RetourVenteService retours;
+    private final com.mbsc.finapp.service.VentesAnalyseService analyses;
+
+    /** Analyse des ventes de marchandises et de services sur une période (bornes fournies par l'écran). */
+    @GetMapping("/analyses")
+    public com.mbsc.finapp.dto.restaurant.AnalyseVentesResponse analyses(
+            @org.springframework.web.bind.annotation.RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate du,
+            @org.springframework.web.bind.annotation.RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate au) {
+        return analyses.analyser(du, au);
+    }
 
     @GetMapping
     public List<VenteResponse> lister() {

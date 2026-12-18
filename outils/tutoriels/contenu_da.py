@@ -1,5 +1,5 @@
 """Tutoriel du Directeur administratif (DA). Captures : MBSC_MDP='…' python capturer.py contenu_da <identifiant DA>"""
-from commun import BARRE_HAUT, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
+from commun import section_analyse_ventes, BARRE_HAUT, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
 
 META = {
     'titre_html': 'Tutoriel DA M-FINAPP',
@@ -25,6 +25,7 @@ CAPTURES = [
     {'nom': 'd10_editions', 'url': '/comptabilite/editions', 'attente': 6000},
     {'nom': 'd11_projets', 'url': '/logistique/projets'},
     {'nom': 'd12_notifications', 'url': '/dashboard', 'actions': [('bouton', 'Notifications')]},
+    {'nom': 'd13_analyse_ventes', 'url': '/ventes/analyses', 'attente': 8000},
 ]
 
 ETROITES = set()
@@ -189,6 +190,7 @@ SECTIONS = [
        ]},
     ],
   },
+  section_analyse_ventes('d13_analyse_ventes', 'f13'),
   {
     'id': 'notifications', 'titre': 'Notifications et messagerie',
     'but': "La cloche signale ce qui vous attend et ce qui vient de se passer ; la messagerie interne permet d'échanger avec les autres agents.",

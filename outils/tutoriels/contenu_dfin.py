@@ -1,5 +1,5 @@
 """Tutoriel du Directeur financier (DFIN). Captures : MBSC_MDP='…' python capturer.py contenu_dfin <identifiant DFIN>"""
-from commun import CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
+from commun import section_analyse_ventes, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
 
 META = {
     'titre_html': 'Tutoriel DFIN M-FINAPP',
@@ -31,6 +31,7 @@ CAPTURES = [
     {'nom': 'x17_plan_comptable', 'url': '/admin/plan-comptable'},
     {'nom': 'x18_journal_caisse', 'url': '/caisse/journal'},
     {'nom': 'x19_notifications', 'url': '/dashboard', 'actions': [('bouton', 'Notifications')]},
+    {'nom': 'x20_analyse_ventes', 'url': '/ventes/analyses', 'attente': 8000},
 ]
 
 ETROITES = set()
@@ -197,6 +198,7 @@ SECTIONS = [
        ]},
     ],
   },
+  section_analyse_ventes('x20_analyse_ventes', 'f20'),
   {
     'id': 'notifications', 'titre': 'Trésorerie et notifications',
     'but': "Le DFIN consulte les journaux de caisse et de banque ; les notifications le préviennent des notes à vérifier, des projets "

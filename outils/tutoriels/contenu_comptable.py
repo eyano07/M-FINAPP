@@ -1,5 +1,5 @@
 """Tutoriel du Comptable. Captures : MBSC_MDP='…' python capturer.py contenu_comptable <identifiant comptable>"""
-from commun import CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
+from commun import section_analyse_ventes, CIRCUIT_NOTE, NON_CAPTURE_PANNEAUX, NOTIFS, PIED, TUILE_TVA, menu, panneaux_etat
 
 META = {
     'titre_html': 'Tutoriel Comptable M-FINAPP',
@@ -27,6 +27,7 @@ CAPTURES = [
     {'nom': 'c12_regularisations', 'url': '/comptabilite/regularisations'},
     {'nom': 'c13_tva', 'url': '/comptabilite/tva'},
     {'nom': 'c14_notifications', 'url': '/dashboard', 'actions': [('bouton', 'Notifications')]},
+    {'nom': 'c15_analyse_ventes', 'url': '/ventes/analyses', 'attente': 8000},
 ]
 
 ETROITES = set()
@@ -182,6 +183,7 @@ SECTIONS = [
        ]},
     ],
   },
+  section_analyse_ventes('c15_analyse_ventes', 'f15'),
   {
     'id': 'notifications', 'titre': 'Notifications et messagerie',
     'but': "La cloche signale l'avancement de vos notes et de vos budgets ; la messagerie interne permet d'échanger avec les autres agents.",
