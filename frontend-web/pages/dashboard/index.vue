@@ -76,8 +76,8 @@ const dateCourte = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateStri
 const LienNuxt = resolveComponent('NuxtLink')
 const lienCotisations = computed(() => auth.hasAnyRole(['RESP_DRH', 'DFIN', 'ADMIN']) ? '/drh/bulletins' : null)
 const plusAncienRetard = (p: PanneauCotisation) => p.impayes.find(i => i.enRetard)
-// Carte « Total des débours » (18/12/2026) : la somme des panneaux affichés (IPR, INSS, INPP, ONEM).
-const totalDebours = computed(() => {
+// Carte « Total Parafiscalité » (18/12/2026) : la somme des panneaux affichés (IPR, INSS, INPP, ONEM).
+const totalParafiscalite = computed(() => {
   const somme = (f: (p: PanneauCotisation) => number) => cotisations.value.reduce((t, p) => t + (Number(f(p)) || 0), 0)
   return {
     reste: somme(p => p.resteAPayer),
@@ -587,15 +587,15 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
       <div class="cotis__disposition">
         <component :is="!modeFiscaliteFixe && lienCotisations ? LienNuxt : 'div'"
           :to="!modeFiscaliteFixe && lienCotisations ? lienCotisations : undefined"
-          :class="['tile', 'tile--cotis', 'tile--total', 'cotis__total', { 'tile--dette': totalDebours.retard > 0, 'tile--solde': totalDebours.reste <= 0 }]">
+          :class="['tile', 'tile--cotis', 'tile--total', 'cotis__total', { 'tile--dette': totalParafiscalite.retard > 0, 'tile--solde': totalParafiscalite.reste <= 0 }]">
           <span class="tile__label">
-            <span class="tile__pastille"><v-icon icon="mdi-sigma" size="16" /></span>Total des débours
+            <span class="tile__pastille"><v-icon icon="mdi-sigma" size="16" /></span>Total Parafiscalité
           </span>
-          <span class="tile__value">{{ fmtUSD(totalDebours.reste) }}</span>
-          <span class="tile__hint">Reste à payer à l'État : {{ listeNoms(totalDebours.noms) }}</span>
-          <span v-if="totalDebours.retard > 0" class="cotis__dette">
+          <span class="tile__value">{{ fmtUSD(totalParafiscalite.reste) }}</span>
+          <span class="tile__hint">Reste à payer à l'État : {{ listeNoms(totalParafiscalite.noms) }}</span>
+          <span v-if="totalParafiscalite.retard > 0" class="cotis__dette">
             <v-icon icon="mdi-alert-circle-outline" size="16" />
-            <span>Dette en retard : {{ fmtUSD(totalDebours.retard) }} — {{ totalDebours.institutionsEnRetard }} institution{{ totalDebours.institutionsEnRetard > 1 ? 's' : '' }}</span>
+            <span>Dette en retard : {{ fmtUSD(totalParafiscalite.retard) }} — {{ totalParafiscalite.institutionsEnRetard }} institution{{ totalParafiscalite.institutionsEnRetard > 1 ? 's' : '' }}</span>
           </span>
           <span v-else class="cotis__ok"><v-icon icon="mdi-check-circle-outline" size="16" />Aucune dette en retard</span>
           <span class="cotis__organisme">Somme des {{ cotisations.length }} panneau{{ cotisations.length > 1 ? 'x' : '' }}</span>
@@ -911,7 +911,7 @@ const bubbleOpts: any = { ...cb, scales: { x: { title: { display: true, text: 'I
 .cotis__logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 .cotis__logo--petit { width: 48px; height: 30px; margin-right: 6px; }
 .cotis__grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-/* Total des débours à gauche, sur la hauteur des panneaux ; les quatre panneaux groupés à droite (2 × 2). */
+/* Total Parafiscalité à gauche, sur la hauteur des panneaux ; les quatre panneaux groupés à droite (2 × 2). */
 .cotis__disposition { display: grid; grid-template-columns: minmax(240px, 1fr) 3fr; gap: 12px; align-items: stretch; }
 .cotis__disposition .cotis__grille { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cotis__total { justify-content: center; }
