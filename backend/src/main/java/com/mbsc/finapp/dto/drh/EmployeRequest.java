@@ -29,6 +29,6 @@ public record EmployeRequest(
     boolean conforme,
     boolean superviseur,
     boolean expatrie,
-    /** Compte 272… du prêt de l'agent (facultatif) ; le compte de rémunérations dues n'est jamais saisi. */
+    /** Ignoré depuis le 18/12/2026 : le compte de prêt est ouvert automatiquement (27281…), comme les autres comptes de l'agent. */
     @Size(max = 20) String comptePret
 ) {}
