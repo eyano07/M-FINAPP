@@ -136,13 +136,24 @@ public class PaieComptabilisationService {
         return b.getSalaireBrut().subtract(nz(b.getIndemniteLogement())).subtract(nz(b.getIndemniteTransport()));
     }
 
-    /** Débit/crédit par compte pour un bulletin : {compte -> [débit, crédit]}, dans l'ordre d'écriture. */
+    /**
+     * Débit/crédit par compte pour un bulletin : {compte -> [débit, crédit]}, dans l'ordre d'écriture.
+     *
+     * <p>Agent non assujetti à la parafiscalité ({@link BulletinPaie#isAssujettiParafiscalite()} faux, 19/12/2026) :
+     * IPR, CNSS, INPP et ONEM figurent sur son bulletin à titre informatif seulement. Aucune charge patronale (6641,
+     * 6413) ni dette envers l'État (4472, 431x, 4428x) n'est écrite ; ses retenues salariales (IPR et CNSS salariale),
+     * qui ne sont versées à personne, diminuent la charge d'appointements, pour que la pièce reste équilibrée et que la
+     * charge soit ce que l'agent coûte réellement (net, avance et prêt retenus).</p>
+     */
     private static Map<String, BigDecimal[]> montants(BulletinPaie b) {
         boolean expatrie = b.getEmploye().isExpatrie();
+        boolean assujetti = b.isAssujettiParafiscalite();
         Map<String, BigDecimal[]> m = new LinkedHashMap<>();
 
         // --- Débit : charges -------------------------------------------
-        debit(m, expatrie ? "6621" : "6611", appointements(b));
+        BigDecimal appointements = assujetti ? appointements(b)
+            : appointements(b).subtract(nz(b.getIpr())).subtract(nz(b.getCnssOuvriere()));
+        debit(m, expatrie ? "6621" : "6611", appointements);
         debit(m, expatrie ? "6622" : "6612",
             nz(b.getPrimeDiplome()).add(nz(b.getPrimeAnciennete())).add(nz(b.getPrimeRendement())));
         debit(m, expatrie ? "6623" : "6613", b.getConge());
@@ -150,21 +161,25 @@ public class PaieComptabilisationService {
         debit(m, expatrie ? "6628" : "6618", b.getHeuresSupplementaires());
         debit(m, "6631", b.getIndemniteLogement());
         debit(m, COMPTE_TRANSPORT, b.getIndemniteTransport());
-        debit(m, expatrie ? "6642" : "6641", b.getCnssPatronale());
-        debit(m, "6413", nz(b.getOnem()).add(nz(b.getInpp())));
+        if (assujetti) {
+            debit(m, expatrie ? "6642" : "6641", b.getCnssPatronale());
+            debit(m, "6413", nz(b.getOnem()).add(nz(b.getInpp())));
 
-        // --- Crédit : dettes ---------------------------------------------
-        if (b.getCnssPatronalePension() == null && b.getCnssPatronalePf() == null && b.getCnssPatronaleRp() == null) {
-            // Bulletin antérieur à la répartition par branche : total CNSS en 4315, comme avant.
-            credit(m, COMPTE_CNSS_HISTORIQUE, nz(b.getCnssOuvriere()).add(nz(b.getCnssPatronale())));
-        } else {
-            credit(m, COMPTE_CNSS_RETRAITE, nz(b.getCnssOuvriere()).add(nz(b.getCnssPatronalePension())));
-            credit(m, COMPTE_CNSS_PF, b.getCnssPatronalePf());
-            credit(m, COMPTE_CNSS_RP, b.getCnssPatronaleRp());
+            // --- Crédit : dettes envers l'État ----------------------------
+            if (b.getCnssPatronalePension() == null && b.getCnssPatronalePf() == null && b.getCnssPatronaleRp() == null) {
+                // Bulletin antérieur à la répartition par branche : total CNSS en 4315, comme avant.
+                credit(m, COMPTE_CNSS_HISTORIQUE, nz(b.getCnssOuvriere()).add(nz(b.getCnssPatronale())));
+            } else {
+                credit(m, COMPTE_CNSS_RETRAITE, nz(b.getCnssOuvriere()).add(nz(b.getCnssPatronalePension())));
+                credit(m, COMPTE_CNSS_PF, b.getCnssPatronalePf());
+                credit(m, COMPTE_CNSS_RP, b.getCnssPatronaleRp());
+            }
+            credit(m, COMPTE_IPR, b.getIpr());
+            credit(m, COMPTE_ONEM, b.getOnem());
+            credit(m, COMPTE_INPP, b.getInpp());
         }
-        credit(m, COMPTE_IPR, b.getIpr());
-        credit(m, COMPTE_ONEM, b.getOnem());
-        credit(m, COMPTE_INPP, b.getInpp());
+
+        // --- Crédit : dettes envers l'agent ------------------------------
         credit(m, compteAvance(b.getEmploye()), b.getAvanceSalaire());
         credit(m, comptePret(b.getEmploye()), b.getPret());
         credit(m, compteNetAPayer(b.getEmploye()), b.getSalaireNet());

@@ -74,6 +74,15 @@ public class BulletinPaie {
     @Column(name = "personnes_a_charge")
     private Integer personnesACharge;
 
+    /**
+     * Agent assujetti à la parafiscalité (fiche employé, case « Agent conforme à la parafiscalité »), figé sur le
+     * bulletin (V183). Faux : IPR, CNSS, INPP et ONEM sont calculés à titre informatif seulement — ni charge ni dette
+     * envers l'État à la constatation de la paie, rien au tableau de bord ni dans les notes de versement fiscal.
+     */
+    @Column(name = "assujetti_parafiscalite", nullable = false)
+    @Builder.Default
+    private boolean assujettiParafiscalite = true;
+
     @Column(nullable = false, precision = 15, scale = 2)
     @Builder.Default
     private BigDecimal conge = BigDecimal.ZERO;

@@ -57,7 +57,7 @@ public enum ModuleMetier {
     DRH_PRESENCES,
     /** Bulletins de paie et parametres de paie. */
     DRH_PAIE,
-    /** Ordres de mission, sites operationnels, rotations de superviseurs. */
+    /** Ordres de mission, sites operationnels. */
     DRH_MISSIONS,
     /**
      * Restauration : carte (plats, boissons) et parc d'emballages consignes

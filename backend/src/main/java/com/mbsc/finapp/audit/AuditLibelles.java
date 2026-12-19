@@ -288,9 +288,6 @@ public final class AuditLibelles {
         r("POST", "/drh/missions", "Création d'une mission");
         r("PUT", "/drh/missions/{}", "Modification d'une mission");
         r("DELETE", "/drh/missions/{}", "Suppression d'une mission");
-        r("POST", "/drh/rotations", "Création d'une rotation de superviseur");
-        r("PUT", "/drh/rotations/{}", "Modification d'une rotation de superviseur");
-        r("DELETE", "/drh/rotations/{}", "Suppression d'une rotation de superviseur");
         r("POST", "/drh/sites", "Création d'un site");
         r("PUT", "/drh/sites/{}", "Modification d'un site");
         r("POST", "/drh/sorties", "Création d'une sortie de travailleur");

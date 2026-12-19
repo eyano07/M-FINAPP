@@ -51,7 +51,7 @@ const META: Record<string, { label: string; description: string; icon: string; c
   DRH_PERSONNEL: { label: 'Personnel', description: 'Fiches employés, matricules.', icon: 'mdi-account-multiple-outline', color: '#0d9488' },
   DRH_PRESENCES: { label: 'Présences', description: 'Pointage, fiche de présence manuelle, sorties de travailleurs.', icon: 'mdi-calendar-check-outline', color: '#0d9488' },
   DRH_PAIE: { label: 'Paie', description: 'Bulletins de paie et paramètres de paie.', icon: 'mdi-cash-multiple', color: '#0d9488' },
-  DRH_MISSIONS: { label: 'Missions & Terrain', description: 'Ordres de mission, sites opérationnels, rotations de superviseurs.', icon: 'mdi-map-marker-path', color: '#0d9488' },
+  DRH_MISSIONS: { label: 'Missions & Terrain', description: 'Ordres de mission, sites opérationnels.', icon: 'mdi-map-marker-path', color: '#0d9488' },
 }
 const meta = (m: string) => META[m] ?? { label: m, description: '', icon: 'mdi-view-grid-outline', color: '#6b7280' }
 

@@ -42,6 +42,8 @@ public class DeclarationSocialeService {
     public DeclarationSocialeResponse etablir(int mois, int annee) {
         List<BulletinPaie> bulletins = repository.findByPeriode(mois, annee).stream()
             .filter(b -> b.getStatut() == StatutBulletin.VALIDE)
+            // Seuls les agents assujettis à la parafiscalité sont déclarés (19/12/2026).
+            .filter(BulletinPaie::isAssujettiParafiscalite)
             .toList();
 
         BigDecimal brut = BigDecimal.ZERO, baseCotisable = BigDecimal.ZERO, baseInpp = BigDecimal.ZERO;

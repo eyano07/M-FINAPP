@@ -70,7 +70,7 @@ async function enregistrer() {
     <div class="page-head">
       <div>
         <h1 class="page-title">Sites opérationnels</h1>
-        <p class="page-sub">Sites sur lesquels les superviseurs effectuent des rotations</p>
+        <p class="page-sub">Sites opérationnels de l'entreprise</p>
       </div>
       <v-btn v-if="canWrite" color="success" variant="flat" rounded="lg" prepend-icon="mdi-plus" @click="ouvrirAjout">
         Nouveau site

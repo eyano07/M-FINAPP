@@ -20,9 +20,6 @@ public interface EmployeRepository extends JpaRepository<Employe, Long> {
 
     List<Employe> findByConformeAndActifTrueOrderByNomComplet(boolean conforme);
 
-    /** Superviseurs actifs, eligibles aux rotations de sites (module DRH_MISSIONS). */
-    @Query("SELECT e FROM Employe e WHERE e.superviseur = true AND e.actif = true ORDER BY e.nomComplet")
-    List<Employe> findSuperviseurs();
 
     @Query("""
         SELECT e FROM Employe e
