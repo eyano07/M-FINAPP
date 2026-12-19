@@ -184,4 +184,26 @@ class PaieComptabilisationServiceTest {
         assertThat(lignes).extracting(l -> l.getCompte().getNumero() + (l.getDebit().signum() > 0 ? "D" : "C"))
             .doesNotHaveDuplicates();
     }
+
+    /**
+     * Agent non assujetti à la parafiscalité (19/12/2026) : ni charge patronale (6641, 6413) ni dette envers l'État
+     * (4472, 431x, 4428x) ; ses retenues IPR 40 + CNSS salariale 30, versées à personne, diminuent les appointements
+     * (600 − 70 = 530). La pièce reste équilibrée : charges = net + avance + prêt = 1 040.
+     */
+    @Test
+    void agentNonAssujettiSansParafiscaliteEnComptabilite() {
+        BulletinPaie b = bulletin(false);
+        b.setAssujettiParafiscalite(false);
+
+        List<EcritureGrandLivre> lignes = service.construireLignes(b);
+
+        Map<String, BigDecimal> debits = parCompte(lignes, true);
+        Map<String, BigDecimal> credits = parCompte(lignes, false);
+        assertThat(debits.get("6611")).isEqualByComparingTo("530");
+        assertThat(debits).doesNotContainKeys("6641", "6413");
+        assertThat(credits).doesNotContainKeys("4472", "4311", "4312", "4313", "4315", "44281", "44282");
+        assertThat(credits.get("42211")).isEqualByComparingTo("1010");
+        assertThat(total(lignes, true)).isEqualByComparingTo(total(lignes, false)).isEqualByComparingTo("1040");
+        assertThat(PaieComptabilisationService.credits(b)).doesNotContainKeys("4472", "44281", "44282", "4313");
+    }
 }

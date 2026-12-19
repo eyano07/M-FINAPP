@@ -83,7 +83,7 @@ public record BulletinPaieResponse(
             b.getPieceComptable() != null ? b.getPieceComptable().getReference() : null,
             b.getPieceComptable() != null ? b.getPieceComptable().getStatut() : null,
             b.getDateCloture() != null,
-            b.getEmploye().isConforme(), drhNom,
+            b.isAssujettiParafiscalite(), drhNom,
             b.getPersonnesACharge() != null ? b.getPersonnesACharge() : b.getNombreEnfants(),
             b.getCnssPatronalePension(), b.getCnssPatronalePf(), b.getCnssPatronaleRp());
     }

@@ -252,14 +252,25 @@ const situationFamilialeLabel = (s: string) => SITUATION_FAMILIALE_LABELS[s] || 
         </div>
       </template>
 
-      <!-- Reçu simplifié : employé non conforme (dossier incomplet), montant
-           net uniquement — pas de détail de calcul sur le document remis. -->
+      <!-- Reçu simplifié : agent non assujetti à la parafiscalité (19/12/2026). La parafiscalité est calculée à titre
+           informatif : rien n'est déclaré ni comptabilisé envers l'État. -->
       <section v-else class="etat-bloc">
         <p class="text-body-2 mb-3">
           Reçu de la somme de <strong>{{ fmtUsd(bulletin.salaireNet) }}</strong>
           ({{ fmtFc(bulletin.netFc) }}) au titre du salaire de
           {{ MOIS[bulletin.mois - 1] }} {{ bulletin.annee }}.
         </p>
+        <h2 class="etat-titre">Parafiscalité <span class="bp-titre-note">(à titre informatif — agent non assujetti, non déclarée)</span></h2>
+        <table class="etat-table mb-3">
+          <tbody>
+            <tr><td>Salaire brut</td><td class="num">{{ fmtUsd(bulletin.salaireBrut) }}</td></tr>
+            <tr><td>IPR</td><td class="num">{{ fmtUsd(bulletin.ipr) }}</td></tr>
+            <tr><td>CNSS — part salariale</td><td class="num">{{ fmtUsd(bulletin.cnssOuvriere) }}</td></tr>
+            <tr><td>CNSS — part patronale</td><td class="num">{{ fmtUsd(bulletin.cnssPatronale) }}</td></tr>
+            <tr><td>INPP</td><td class="num">{{ fmtUsd(bulletin.inpp) }}</td></tr>
+            <tr><td>ONEM</td><td class="num">{{ fmtUsd(bulletin.onem) }}</td></tr>
+          </tbody>
+        </table>
         <table class="etat-table recu-signature">
           <tbody>
             <tr><td>Signature de l'employé</td><td class="signature-cell" /></tr>

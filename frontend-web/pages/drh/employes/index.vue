@@ -193,6 +193,7 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
           { title: 'Situation', key: 'situationFamiliale' },
           { title: 'Enfants', key: 'nombreEnfants', align: 'center' },
           { title: 'Compte', key: 'compteRemuneration' },
+          { title: 'Parafiscalité', key: 'conforme' },
           { title: 'Statut', key: 'actif' },
           { title: 'Actions', key: 'actions', sortable: false, align: 'end' },
         ]"
@@ -203,6 +204,11 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
         <template #item.salaireBaseUsd="{ item }">{{ fmtUsd(item.salaireBaseUsd) }}</template>
         <template #item.situationFamiliale="{ item }">{{ situationLabel(item.situationFamiliale) }}</template>
         <template #item.compteRemuneration="{ item }">{{ item.compteRemuneration ?? '—' }}</template>
+        <template #item.conforme="{ item }">
+          <span class="chip-soft" :style="item.conforme ? { background: 'var(--color-primary-light)', color: 'var(--color-primary-dark)' } : { background: '#fff4e5', color: '#b45309' }">
+            {{ item.conforme ? 'Conforme' : 'Non conforme' }}
+          </span>
+        </template>
         <template #item.actif="{ item }">
           <span class="chip-soft" :style="item.actif ? { background: 'var(--color-primary-light)', color: 'var(--color-primary-dark)' } : { background: '#f3f4f6', color: '#6b7280' }">
             {{ item.actif ? 'Actif' : 'Désactivé' }}
@@ -266,8 +272,12 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
               </div>
             </v-col>
             <v-col cols="12">
-              <v-checkbox v-model="form.conforme" hide-details label="Dossier conforme (bulletin complet, sinon reçu simplifié)" />
-              <v-checkbox v-model="form.superviseur" hide-details label="Superviseur (éligible aux rotations de sites)" />
+              <v-checkbox v-model="form.conforme" hide-details
+                label="Agent conforme à la parafiscalité (IPR, CNSS, INPP et ONEM déclarés et comptabilisés, bulletin complet)" />
+              <div class="text-caption text-medium-emphasis ml-10 mb-2">
+                Non coché : agent non conforme — la parafiscalité figure sur son reçu à titre informatif seulement ; elle
+                n'est ni comptabilisée, ni déclarée, ni affichée au tableau de bord.
+              </div>
               <v-checkbox v-model="form.expatrie" hide-details label="Expatrié (personnel non national — écritures comptables 6621/6642)" />
             </v-col>
           </v-row>

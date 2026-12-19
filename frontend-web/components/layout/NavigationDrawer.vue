@@ -263,7 +263,6 @@ const drhItems: NavItem[] = [
   { title: 'Provision pour congés payés', icon: 'mdi-beach', to: '/drh/provisions-conges', module: 'DRH_PAIE' },
   { title: 'Ordres de mission', icon: 'mdi-map-marker-path', to: '/drh/missions', module: 'DRH_MISSIONS' },
   { title: 'Sites opérationnels', icon: 'mdi-office-building-marker-outline', to: '/drh/sites', module: 'DRH_MISSIONS' },
-  { title: 'Rotations', icon: 'mdi-account-sync-outline', to: '/drh/rotations', module: 'DRH_MISSIONS' },
 ]
 
 // Hôtellerie (V152) : l'application PMS s'ouvre par une connexion unique depuis cette page.

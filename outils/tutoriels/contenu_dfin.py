@@ -252,7 +252,10 @@ SECTIONS = [
       "<b>Comptabilisation de la paie.</b> La clôture verrouille seulement les bulletins : elle n'écrit aucune pièce. "
       "La paie est comptabilisée quand le caissier paie la note de paie (caisse, banque ou mobile money), par une pièce "
       "au journal PAIE <b>datée du jour du paiement</b> (charges de personnel, IPR, CNSS, INPP, ONEM et net à payer de "
-      "chaque agent). Si la période de ce jour est déjà verrouillée, la pièce est datée du lendemain du verrou.",
+      "chaque agent). Si la période de ce jour est déjà verrouillée, la pièce est datée du lendemain du verrou. "
+      "Seuls les agents <b>conformes à la parafiscalité</b> (fiche employé) donnent lieu à IPR, CNSS, INPP et ONEM en "
+      "comptabilité, au tableau de bord et dans les notes de versement ; pour un agent non conforme, la parafiscalité "
+      "figure sur son reçu à titre informatif seulement.",
     ],
   },
 ]

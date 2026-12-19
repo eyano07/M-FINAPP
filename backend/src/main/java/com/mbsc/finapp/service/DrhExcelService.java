@@ -44,7 +44,7 @@ public class DrhExcelService {
             String[] entetes = {
                 "Matricule", "Nom complet", "Catégorie", "Affectation", "Email", "Téléphone",
                 "Date d'embauche", "Salaire de base (USD)", "Situation familiale", "Enfants",
-                "Diplôme", "Ancienneté (années)", "Rendement (%)", "Conforme", "Superviseur", "Expatrié",
+                "Diplôme", "Ancienneté (années)", "Rendement (%)", "Conforme à la parafiscalité", "Expatrié",
             };
             Row header = sheet.createRow(0);
             for (int c = 0; c < entetes.length; c++) {
@@ -71,7 +71,6 @@ public class DrhExcelService {
                 entier(row, c++, e.getAncienneteAnnees(), s.normal);
                 montant(row, c++, e.getRendementPct(), s.montant);
                 texte(row, c++, e.isConforme() ? "Oui" : "Non", s.normal);
-                texte(row, c++, e.isSuperviseur() ? "Oui" : "Non", s.normal);
                 texte(row, c, e.isExpatrie() ? "Oui" : "Non", s.normal);
             }
             for (int c = 0; c < entetes.length; c++) {

@@ -100,6 +100,7 @@ public class BulletinPaieService {
             .annee(req.annee())
             .nombreEnfants(enfants(employe))
             .personnesACharge(resultat.personnesACharge())
+            .assujettiParafiscalite(employe.isConforme())
             .datePaiement(req.datePaiement() != null ? req.datePaiement() : LocalDate.of(req.annee(), req.mois(), 28))
             .dateImpression(req.dateImpression())
             .createdBy(currentUser.requireUser())
@@ -127,6 +128,8 @@ public class BulletinPaieService {
         LocalDate datePaiement = req.datePaiement() != null ? req.datePaiement() : b.getDatePaiement();
         ResultatCalculPaie resultat = calculer(req, b.getEmploye(), b, b.getMois(), b.getAnnee(), datePaiement);
         appliquerSaisies(b, req);
+        // Un brouillon suit la situation actuelle de l'agent vis-à-vis de la parafiscalité.
+        b.setAssujettiParafiscalite(b.getEmploye().isConforme());
         b.setDatePaiement(datePaiement);
         b.setDateImpression(req.dateImpression());
         appliquerResultat(b, resultat);

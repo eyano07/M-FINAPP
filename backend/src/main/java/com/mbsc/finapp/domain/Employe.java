@@ -17,10 +17,10 @@ import java.time.LocalDate;
  * {@code PayrollCalculationService} pour la formule complète qui en dérive
  * les indemnités, cotisations et net à payer.</p>
  *
- * <p>{@code conforme} pilote le document généré à la clôture d'un bulletin :
- * bulletin de paie complet si vrai, simple reçu de paiement si faux (agent
- * non déclaré/non standard). {@code superviseur} conditionne l'éligibilité
- * aux rotations de sites (module DRH_MISSIONS). {@code expatrie} route les
+ * <p>{@code conforme} : agent conforme (assujetti) à la parafiscalité (19/12/2026). Vrai : bulletin de paie
+ * complet, IPR, CNSS, INPP et ONEM comptabilisés, déclarés et affichés au tableau de bord. Faux : reçu de
+ * paiement, la parafiscalité y figure à titre informatif seulement (voir {@code BulletinPaie.assujettiParafiscalite}).
+ * {@code superviseur} n'est plus utilisé (rotations de superviseurs retirées le 19/12/2026). {@code expatrie} route les
  * écritures comptables de paie vers les comptes "personnel non national"
  * (6621/6642) au lieu de "national" (6611/6641).</p>
  */

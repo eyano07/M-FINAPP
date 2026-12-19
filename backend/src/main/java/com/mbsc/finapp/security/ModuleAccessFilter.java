@@ -86,8 +86,7 @@ public class ModuleAccessFilter extends OncePerRequestFilter {
         Map.entry("/drh/agents-presence-manuelle", ModuleMetier.DRH_PRESENCES),
         Map.entry("/drh/sorties", ModuleMetier.DRH_PRESENCES),
         Map.entry("/drh/missions", ModuleMetier.DRH_MISSIONS),
-        Map.entry("/drh/sites", ModuleMetier.DRH_MISSIONS),
-        Map.entry("/drh/rotations", ModuleMetier.DRH_MISSIONS)
+        Map.entry("/drh/sites", ModuleMetier.DRH_MISSIONS)
     ).sorted(Comparator.<Map.Entry<String, ModuleMetier>>comparingInt(e -> e.getKey().length()).reversed())
      .toList();
 
