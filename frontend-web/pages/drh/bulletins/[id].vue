@@ -159,7 +159,7 @@ const situationFamilialeLabel = (s: string) => SITUATION_FAMILIALE_LABELS[s] || 
   <div>
     <div class="page-head no-print">
       <div>
-        <h1 class="page-title">{{ bulletin?.employeConforme === false ? 'Reçu de paiement' : 'Bulletin de paie' }}</h1>
+        <h1 class="page-title">Bulletin de paie</h1>
         <p class="page-sub" v-if="bulletin">{{ bulletin.employeNomComplet }} — {{ MOIS[bulletin.mois - 1] }} {{ bulletin.annee }}</p>
       </div>
       <div class="d-flex ga-2">
@@ -187,7 +187,7 @@ const situationFamilialeLabel = (s: string) => SITUATION_FAMILIALE_LABELS[s] || 
           </div>
           <div>
             <span class="etat-print-header__company print-entete__nom">{{ parametresStore.parametres.nom }}</span>
-            <span class="etat-print-header__doc">{{ bulletin.employeConforme ? 'Bulletin de paie' : 'Reçu de paiement' }}</span>
+            <span class="etat-print-header__doc">Bulletin de paie</span>
           </div>
         </div>
         <div class="etat-print-header__meta print-entete__meta">
@@ -196,7 +196,7 @@ const situationFamilialeLabel = (s: string) => SITUATION_FAMILIALE_LABELS[s] || 
         </div>
       </div>
 
-      <h1 class="bp-title">{{ bulletin.employeConforme ? 'Bulletin de paie' : 'Reçu de paiement' }}</h1>
+      <h1 class="bp-title">Bulletin de paie</h1>
 
       <div class="bp-info-card">
         <div class="bp-info-grid">
@@ -213,7 +213,8 @@ const situationFamilialeLabel = (s: string) => SITUATION_FAMILIALE_LABELS[s] || 
         </div>
       </div>
 
-      <template v-if="bulletin.employeConforme">
+      <!-- 19/12/2026 : tout agent reçoit le même bulletin complet, conforme ou non à la parafiscalité. -->
+      <template v-if="bulletin">
         <!-- Grille CSS fixe (pas de breakpoint Vuetify md/lg) : a l'impression,
              la largeur de mise en page ne correspond pas forcement a un
              viewport ecran, et les colonnes md= de Vuetify peuvent alors ne
@@ -252,32 +253,6 @@ const situationFamilialeLabel = (s: string) => SITUATION_FAMILIALE_LABELS[s] || 
         </div>
       </template>
 
-      <!-- Reçu simplifié : agent non assujetti à la parafiscalité (19/12/2026). La parafiscalité est calculée à titre
-           informatif : rien n'est déclaré ni comptabilisé envers l'État. -->
-      <section v-else class="etat-bloc">
-        <p class="text-body-2 mb-3">
-          Reçu de la somme de <strong>{{ fmtUsd(bulletin.salaireNet) }}</strong>
-          ({{ fmtFc(bulletin.netFc) }}) au titre du salaire de
-          {{ MOIS[bulletin.mois - 1] }} {{ bulletin.annee }}.
-        </p>
-        <h2 class="etat-titre">Parafiscalité <span class="bp-titre-note">(à titre informatif — agent non assujetti, non déclarée)</span></h2>
-        <table class="etat-table mb-3">
-          <tbody>
-            <tr><td>Salaire brut</td><td class="num">{{ fmtUsd(bulletin.salaireBrut) }}</td></tr>
-            <tr><td>IPR</td><td class="num">{{ fmtUsd(bulletin.ipr) }}</td></tr>
-            <tr><td>CNSS — part salariale</td><td class="num">{{ fmtUsd(bulletin.cnssOuvriere) }}</td></tr>
-            <tr><td>CNSS — part patronale</td><td class="num">{{ fmtUsd(bulletin.cnssPatronale) }}</td></tr>
-            <tr><td>INPP</td><td class="num">{{ fmtUsd(bulletin.inpp) }}</td></tr>
-            <tr><td>ONEM</td><td class="num">{{ fmtUsd(bulletin.onem) }}</td></tr>
-          </tbody>
-        </table>
-        <table class="etat-table recu-signature">
-          <tbody>
-            <tr><td>Signature de l'employé</td><td class="signature-cell" /></tr>
-          </tbody>
-        </table>
-      </section>
-
       <div class="bp-net">
         <div class="bp-net__item">
           <span class="bp-net__label">Salaire net à payer (USD)</span>
@@ -292,7 +267,7 @@ const situationFamilialeLabel = (s: string) => SITUATION_FAMILIALE_LABELS[s] || 
 
       <!-- Signatures : uniquement sur le bulletin complet — le reçu simplifié
            ci-dessus porte deja sa propre ligne de signature employe. -->
-      <div v-if="bulletin.employeConforme" class="bp-signatures">
+      <div class="bp-signatures">
         <div class="bp-sign">
           <span class="bp-sign__label">Agent</span>
           <span class="bp-sign__name">{{ bulletin.employeNomComplet }}</span>
@@ -335,7 +310,6 @@ const situationFamilialeLabel = (s: string) => SITUATION_FAMILIALE_LABELS[s] || 
 .etat-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Ligne de total : le lecteur du bulletin doit pouvoir refaire l'addition. */
 .bp-total td { font-weight: 700; color: var(--ink); border-top: 1.5px solid #d1d5db; border-bottom: none !important; }
-.recu-signature { max-width: 360px; }
 .signature-cell { min-width: 160px; border-bottom: 1px solid #111827 !important; }
 
 /* ── Titre du document : grand et centre, distinct du petit repere
@@ -460,7 +434,6 @@ const situationFamilialeLabel = (s: string) => SITUATION_FAMILIALE_LABELS[s] || 
   .bp-net__label { font-size: 0.62rem; }
   .bp-net__value { font-size: 1.05rem; }
 
-  .recu-signature { margin-top: 8px; }
 }
 </style>
 

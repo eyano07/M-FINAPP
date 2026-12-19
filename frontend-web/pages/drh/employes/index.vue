@@ -273,9 +273,9 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
             </v-col>
             <v-col cols="12">
               <v-checkbox v-model="form.conforme" hide-details
-                label="Agent conforme à la parafiscalité (IPR, CNSS, INPP et ONEM déclarés et comptabilisés, bulletin complet)" />
+                label="Agent conforme à la parafiscalité (IPR, CNSS, INPP et ONEM déclarés et comptabilisés)" />
               <div class="text-caption text-medium-emphasis ml-10 mb-2">
-                Non coché : agent non conforme — la parafiscalité figure sur son reçu à titre informatif seulement ; elle
+                Non coché : agent non conforme — la parafiscalité figure sur son bulletin à titre informatif seulement ; elle
                 n'est ni comptabilisée, ni déclarée, ni affichée au tableau de bord.
               </div>
               <v-checkbox v-model="form.expatrie" hide-details label="Expatrié (personnel non national — écritures comptables 6621/6642)" />
