@@ -298,6 +298,8 @@ async function compresserImage(f: File): Promise<Blob> {
   image.close()
   throw new Error("L'image n'a pas pu être compressée sous 3 Mo.")
 }
+/** Titre affiché : la précision (avec majuscule) pour « Autre document », sinon le type. */
+const titreDocument = (d: DocumentEmploye) => d.type === 'AUTRE' && d.libelle ? d.libelle.charAt(0).toUpperCase() + d.libelle.slice(1) : d.typeLibelle
 const iconeDocument = (t: string) => t === 'application/pdf' ? 'mdi-file-pdf-box' : 'mdi-file-image-outline'
 
 const tailleLisible = (o: number) => o < 1024 * 1024 ? `${Math.max(1, Math.round(o / 1024))} Ko` : `${(o / 1024 / 1024).toFixed(1)} Mo`
@@ -701,7 +703,7 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
                   <v-icon :icon="iconeDocument(d.typeMime)" size="22" />
                 </div>
                 <div class="doc-agent__texte">
-                  <div class="doc-agent__type">{{ d.type === 'AUTRE' && d.libelle ? d.libelle : d.typeLibelle }}</div>
+                  <div class="doc-agent__type">{{ titreDocument(d) }}</div>
                   <div class="doc-agent__meta">
                     <span class="doc-agent__fichier" :title="d.nomFichier">{{ d.nomFichier }}</span>
                     <span>{{ d.typeMime === 'application/pdf' ? 'PDF' : 'Image' }} · {{ tailleLisible(d.taille) }} · ajouté le {{ fmtDate(d.dateAjout) }}</span>
@@ -822,7 +824,7 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
           </thead>
           <tbody>
             <tr v-for="d in documents" :key="d.id">
-              <td><strong>{{ d.type === 'AUTRE' && d.libelle ? d.libelle : d.typeLibelle }}</strong></td>
+              <td><strong>{{ titreDocument(d) }}</strong></td>
               <td>{{ d.typeMime === 'application/pdf' ? 'PDF' : 'Image' }} · {{ tailleLisible(d.taille) }}</td>
               <td>{{ fmtDate(d.dateAjout) }}</td>
             </tr>
