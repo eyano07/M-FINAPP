@@ -39,18 +39,19 @@ SECTIONS = [
     'figures': [
       {'id': 'f01', 'img': 'h01_employes', 'legende': 'DRH › Employés',
        'marques': [(1, ('Nouvel employé',), 'g', 40), (2, ('Classeur Excel',), 'b', 40),
-                   (3, ('Rechercher un employé (nom, matricule...)',), 'b', 30), (4, ('Parafiscalité',), 'b', 40),
-                   (5, ('Actions',), 'b', 40), (6, BARRE_HAUT, 'b', 40)],
+                   (3, ('Rechercher un employé (nom, matricule...)',), 'b', 30), (4, [1322, 322, 94, 120], 'g', 40),
+                   (5, [281, 302, 1134, 78], 'b', 25), (6, BARRE_HAUT, 'b', 40)],
        'etapes': [
          "[1] <b>Nouvel employé</b> ouvre la fiche de saisie. [2] <b>Classeur Excel</b> exporte le registre du personnel.",
          "[3] Recherchez un agent par son nom ou son matricule. La photo de l'agent (ou ses initiales) précède son nom.",
          "[4] <b>Parafiscalité</b> : <i>Conforme</i> ou <i>Non conforme</i> (voir la section suivante).",
-         "[5] Le crayon modifie la fiche ; l'icône rouge désactive l'agent (il ne reçoit plus de bulletin), l'icône verte le réactive.",
-         "<b>Un clic sur la ligne</b> d'un agent ouvre sa fiche détaillée, imprimable (section « Fiche de l'agent »).",
+         "[5] <b>Un clic sur la ligne</b> d'un agent ouvre sa fiche détaillée, imprimable (section suivante). En bout de ligne "
+         "(faire défiler le tableau vers la droite), le crayon modifie la fiche ; l'icône rouge désactive l'agent (il ne reçoit "
+         "plus de bulletin), l'icône verte le réactive.",
          "[6] En haut à droite : affichage clair ou nuit, aide, messagerie interne, notifications et votre compte.",
        ]},
       {'id': 'f02', 'img': 'h02_nouvel_employe', 'legende': 'Nouvel employé',
-       'marques': [(1, ('Compte utilisateur rattaché (facultatif)',), 'b', 30), (2, ("Photo d'identité (facultative)",), 'd', 40),
+       'marques': [(1, ('Compte utilisateur rattaché (facultatif)',), 'b', 30), (2, ('Ajouter une photo',), 'd', 40),
                    (3, ('Nom complet *',), 'b', 30), (4, ('Salaire de base (USD) *',), 'b', 30),
                    (5, ('Compte de rémunérations dues',), 'b', 30), (6, ('Enregistrer',), 'g', 40)],
        'etapes': [
@@ -76,8 +77,9 @@ SECTIONS = [
            "ses bulletins et les documents de son dossier. La fiche s'imprime avec l'en-tête de l'entreprise.",
     'figures': [
       {'id': 'f03', 'img': 'h03_fiche_agent', 'legende': "Fiche de l'agent",
-       'marques': [(1, ('Imprimer',), 'b', 40), (2, ('fois payé',), 'g', 40), (3, ('Identité et contrat',), 'd', 40),
-                   (4, ('Note de paie',), 'b', 30), (5, ('Joindre un document',), 'h', 40), (6, ('Type de document',), 'h', 30)],
+       'marques': [(1, ('Imprimer',), 'b', 40), (2, [1018, 220, 86, 85], 'g', 40), (3, ('IDENTITÉ ET CONTRAT',), 'h', 30),
+                   (4, ('PAIEMENTS',), 'h', 30), (5, [336, 806, 768, 259], 'g', 30), (6, ('Contrat de travail Type de document',), 'b', 30),
+                   (7, ('Joindre un document',), 'b', 30)],
        'etapes': [
          "[1] <b>Imprimer</b> la fiche (en-tête de l'entreprise, photo, identité, paiements, liste des documents, signature du "
          "responsable RH). <b>Modifier</b> ouvre le formulaire de l'agent.",
@@ -85,11 +87,13 @@ SECTIONS = [
          "quand sa note de paie a été payée par la caisse.",
          "[3] L'identité, le contrat, les comptes de l'agent et son compte utilisateur.",
          "[4] La liste de ses bulletins : période, statut, net à payer, note de paie et date du paiement.",
-         "<b>Documents</b> : contrat de travail, CV, certificat d'aptitude physique, certificat de bonne vie et mœurs, copie de la "
+         "[5] <b>Documents</b> : contrat de travail, CV, certificat d'aptitude physique, certificat de bonne vie et mœurs, copie de la "
          "carte d'identité, carte ONEM, diplôme, autre. Pour chacun : 👁 <b>Afficher</b> (le PDF ou l'image s'ouvre dans l'application), "
-         "⬇ <b>Télécharger</b>, 🗑 <b>Retirer</b> (après confirmation).",
-         "Pour en ajouter un : [6] choisissez le <b>type de document</b>, ajoutez une précision si besoin, puis [5] "
-         "<b>Joindre un document</b> (PDF, JPEG, PNG ou WEBP, 20 Mo au plus).",
+         "⬇ <b>Télécharger</b>, 🗑 <b>Retirer</b> (après confirmation). Le fichier est renommé automatiquement « type - nom de "
+         "l'agent » (par exemple « Contrat de travail - Claude Mande.pdf »).",
+         "Pour en ajouter un : [6] choisissez le <b>type de document</b>, ajoutez une précision si besoin (pour « Autre document », "
+         "elle devient son titre), puis [7] <b>Joindre un document</b>. PDF ou image, 3 Mo au plus : une image plus lourde est "
+         "compressée automatiquement en gardant sa qualité ; un PDF plus lourd est refusé.",
        ]},
     ],
   },
@@ -99,24 +103,27 @@ SECTIONS = [
            "émarger sur papier les agents sans compte ; les sorties notent les absences pendant les heures de service.",
     'figures': [
       {'id': 'f04', 'img': 'h04_presences', 'legende': 'DRH › Présences',
-       'marques': [(1, ('Mois précédent',), 'b', 40), (2, ('Fiche manuelle',), 'g', 40),
-                   (3, ('Pointage journalier — cliquez sur une cellule pour saisir le statut du jour',), 'b', 30)],
+       'marques': [(1, ('Décembre Mois',), 'b', 40), (2, ('Fiche manuelle',), 'b', 40), (3, ('Marquer tout présent',), 'b', 40),
+                   (4, [281, 268, 1134, 90], 'b', 30)],
        'etapes': [
-         "[1] Changez de mois avec les flèches. [2] <b>Fiche manuelle</b> ouvre la liste à faire émarger sur papier.",
-         "[3] Une ligne par agent actif, une colonne par jour : <b>cliquez sur une cellule</b> pour saisir le statut du jour — "
+         "[1] Choisissez le mois et l'année. [2] <b>Fiche manuelle</b> ouvre la liste à faire émarger sur papier ; <b>Imprimer</b> "
+         "sort le pointage du mois. [3] <b>Marquer tout présent</b> remplit les jours ouvrables du mois.",
+         "[4] Une ligne par agent actif, une colonne par jour : <b>cliquez sur une cellule</b> pour saisir le statut du jour — "
          "Présent (P), Absent (A), Congé (C), Maladie (M), Mission (J), Férié / week-end (F). Un motif est demandé pour une absence, "
          "un congé, une maladie ou une mission.",
        ]},
       {'id': 'f05', 'img': 'h05_fiche_manuelle', 'legende': 'DRH › Fiche manuelle',
-       'marques': [(1, ('Employés à ajouter',), 'b', 30)],
+       'marques': [(1, ('Depuis les employés',), 'b', 40), (2, ('Ajouter un agent',), 'b', 40), (3, ('Imprimer',), 'b', 40)],
        'etapes': [
-         "Choisissez le mois, puis [1] ajoutez les agents à faire émarger (employés enregistrés ou personnes saisies avec leur nom "
-         "et leur fonction). La fiche s'imprime pour la signature.",
+         "Choisissez le mois, puis ajoutez les agents à faire émarger : [1] <b>Depuis les employés</b> (agents enregistrés) ou "
+         "[2] <b>Ajouter un agent</b> (une personne sans compte, avec son nom et sa fonction). [3] <b>Imprimer</b> la fiche pour "
+         "la signature.",
        ]},
       {'id': 'f06', 'img': 'h06_sorties', 'legende': 'DRH › Sorties de travailleurs',
-       'marques': [(1, ('Sorties pendant les heures de service — motif et durée',), 'b', 30)],
+       'marques': [(1, ('Nouvelle sortie',), 'b', 40), (2, [281, 237, 1134, 125], 'b', 30)],
        'etapes': [
-         "[1] Chaque sortie : l'employé, la date, l'heure de sortie et de retour, la durée calculée et le motif. Ajoutez, modifiez "
+         "[1] <b>Nouvelle sortie</b> : l'employé, la date, l'heure de sortie et de retour et le motif.",
+         "[2] Chaque sortie : l'employé, la date, l'heure de sortie et de retour, la durée calculée et le motif. Ajoutez, modifiez "
          "ou supprimez une sortie ; le rapport du mois s'imprime.",
        ]},
     ],
@@ -128,8 +135,8 @@ SECTIONS = [
     'figures': [
       {'id': 'f07', 'img': 'h07_bulletins', 'legende': 'DRH › Bulletins de paie',
        'marques': [(1, ('Nouveau bulletin',), 'g', 40), (2, ('Demander la clôture au DFIN',), 'b', 40),
-                   (3, ('DEBOURS MBSC',), 'b', 40), (4, ('Mois',), 'b', 30), (5, ('Salaires nets',), 'b', 30),
-                   (6, ('Statut',), 'b', 30)],
+                   (3, ('DEBOURS MBSC',), 'b', 40), (4, ('Décembre Mois',), 'd', 40), (5, [281, 289, 1134, 455], 'g', 30),
+                   (6, [281, 762, 1134, 126], 'h', 30)],
        'etapes': [
          "[1] <b>Nouveau bulletin</b> : choisissez l'employé ; son salaire et l'avance ouverte sont proposés.",
          "[4] Choisissez le mois et l'année. [6] Chaque bulletin est <i>Brouillon</i>, <i>Validé</i> ou <i>Annulé</i> : l'œil ouvre "
@@ -144,7 +151,7 @@ SECTIONS = [
          "La paie est comptabilisée au paiement de la note, à la date du paiement.",
        ]},
       {'id': 'f08', 'img': 'h08_nouveau_bulletin', 'legende': 'Nouveau bulletin de paie',
-       'marques': [(1, ('Employé *',), 'b', 30), (2, ('Présence *',), 'b', 30), (3, ('Heures supplémentaires',), 'b', 30),
+       'marques': [(1, ('Employé *',), 'b', 30), (2, ('% Présence *',), 'b', 30), (3, ('Heures supplémentaires',), 'b', 30),
                    (4, ('Avance sur salaire à déduire',), 'b', 30), (5, ('Enregistrer',), 'g', 40)],
        'etapes': [
          "[1] L'employé et [2] ses jours de présence. [3] Les heures supplémentaires, les primes (ancienneté, diplôme, rendement), "
@@ -160,19 +167,19 @@ SECTIONS = [
            "par les agents à une date d'arrêté.",
     'figures': [
       {'id': 'f09', 'img': 'h09_parametres', 'legende': 'DRH › Paramètres de paie',
-       'marques': [(1, ('Taux logement',), 'b', 30), (2, ('Part salariale (pensions)',), 'b', 30), (3, ('ONEM',), 'b', 30),
-                   (4, ('Plancher IPR',), 'b', 30), (5, ('Enregistrer',), 'g', 40)],
+       'marques': [(1, ('% Taux logement',), 'b', 30), (2, ('% Part salariale (pensions)',), 'b', 30), (3, ('% ONEM',), 'b', 30),
+                   (4, ('FC Plancher IPR',), 'b', 30)],
        'etapes': [
          "[1] Logement, transport, heures supplémentaires, SMIG et jours ouvrables. [2] Les taux de la CNSS (part salariale et "
          "parts patronales), [3] l'INPP selon l'effectif et l'ONEM.",
          "[4] Le barème de l'IPR : plancher, plafond des retenues, réduction par personne à charge et options (déduire la CNSS "
          "salariale, compter le conjoint). Le nom du directeur et la ville de signature figurent sur les bulletins.",
-         "[5] <b>Enregistrer</b>. Les nouveaux taux s'appliquent aux bulletins créés ou recalculés ensuite.",
+         "<b>Enregistrer</b>, en bas de la page. Les nouveaux taux s'appliquent aux bulletins créés ou recalculés ensuite.",
        ]},
       {'id': 'f10', 'img': 'h10_provisions', 'legende': 'DRH › Provision pour congés payés',
-       'marques': [(1, ("Date d'arrêté",), 'b', 30), (2, ('Provision',), 'b', 30)],
+       'marques': [(1, ("Date d'arrêté",), 'b', 30)],
        'etapes': [
-         "[1] Choisissez l'exercice et la date d'arrêté. [2] Pour chaque agent : mois de service, ancienneté, jours acquis, "
+         "[1] Choisissez l'exercice et la date d'arrêté. Pour chaque agent : mois de service, ancienneté, jours acquis, "
          "salaire journalier, congés payés, charges sociales et provision.",
        ]},
     ],
@@ -183,16 +190,16 @@ SECTIONS = [
            "sont les lieux de mission de l'entreprise.",
     'figures': [
       {'id': 'f11', 'img': 'h11_missions', 'legende': 'DRH › Ordres de mission',
-       'marques': [(1, ('Missions individuelles ou collectives sur le terrain',), 'b', 30)],
+       'marques': [(1, ('Nouvel ordre de mission',), 'b', 40), (2, [281, 173, 1134, 125], 'b', 30)],
        'etapes': [
-         "[1] Chaque ordre : numéro, type, lieu, départ, retour et agents. Créez un ordre avec le but, le site, les dates, le moyen "
+         "[1] <b>Nouvel ordre de mission</b>. [2] Chaque ordre : numéro, type, lieu, départ, retour et agents. Créez un ordre avec le but, le site, les dates, le moyen "
          "de transport et les frais ; ajoutez des <b>employés enregistrés</b> ou des <b>personnes externes</b> et désignez le "
          "<b>chef de mission</b>. L'œil ouvre l'ordre de mission imprimable.",
        ]},
       {'id': 'f12', 'img': 'h12_sites', 'legende': 'DRH › Sites opérationnels',
-       'marques': [(1, ('Localisation',), 'b', 30)],
+       'marques': [(1, ('Nouveau site',), 'b', 40)],
        'etapes': [
-         "[1] Le nom, la localisation et le statut de chaque site. Un site inactif n'est plus proposé dans les ordres de mission.",
+         "[1] <b>Nouveau site</b> : son nom et sa localisation. Le tableau donne le nom, la localisation et le statut de chaque site. Un site inactif n'est plus proposé dans les ordres de mission.",
        ]},
     ],
   },
