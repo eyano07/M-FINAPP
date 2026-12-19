@@ -24,6 +24,7 @@ const TUTORIELS = [
   { roles: ['DA'], titre: 'Directeur administratif (DA)', fichier: 'Tutoriel_DA_M-FINAPP.pdf' },
   { roles: ['DFIN'], titre: 'Directeur financier (DFIN)', fichier: 'Tutoriel_DFIN_M-FINAPP.pdf' },
   { roles: ['COMPTABLE'], titre: 'Comptable', fichier: 'Tutoriel_Comptable_M-FINAPP.pdf' },
+  { roles: ['RESP_DRH'], titre: 'Responsable des ressources humaines (DRH)', fichier: 'Tutoriel_DRH_M-FINAPP.pdf' },
 ]
 const mesTutoriels = computed(() => auth.hasAnyRole(['ADMIN', 'DG'])
   ? TUTORIELS
