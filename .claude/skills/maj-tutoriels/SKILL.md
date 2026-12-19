@@ -20,6 +20,7 @@ Repérer les écrans et les rôles touchés par le changement, puis les modules 
 | DA | `contenu_da.py` | `Tutoriel_DA_M-FINAPP.pdf` |
 | DFIN | `contenu_dfin.py` | `Tutoriel_DFIN_M-FINAPP.pdf` |
 | COMPTABLE | `contenu_comptable.py` | `Tutoriel_Comptable_M-FINAPP.pdf` |
+| RESP_DRH | `contenu_drh.py` | `Tutoriel_DRH_M-FINAPP.pdf` |
 
 Un écran partagé (notes de frais, budgets, projets…) peut toucher plusieurs tutoriels. Un changement purement interne
 (calcul, base de données, sans effet à l'écran) n'en touche aucun : le dire dans le récapitulatif et s'arrêter là.

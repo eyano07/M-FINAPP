@@ -12,6 +12,7 @@ propose de les télécharger (liste `TUTORIELS` de `frontend-web/pages/aide.vue`
 | DA | `contenu_da.py` | `Tutoriel_DA_M-FINAPP.pdf` |
 | DFIN | `contenu_dfin.py` | `Tutoriel_DFIN_M-FINAPP.pdf` |
 | Comptable | `contenu_comptable.py` | `Tutoriel_Comptable_M-FINAPP.pdf` |
+| DRH | `contenu_drh.py` | `Tutoriel_DRH_M-FINAPP.pdf` |
 
 ## Installation
 
