@@ -285,6 +285,8 @@ public final class AuditLibelles {
         r("PUT", "/drh/employes/{}", "Modification d'un employé");
         r("POST", "/drh/employes/{}/photo", "Ajout ou remplacement de la photo d'un employé");
         r("DELETE", "/drh/employes/{}/photo", "Retrait de la photo d'un employé");
+        r("POST", "/drh/employes/{}/documents", "Ajout d'un document à la fiche d'un employé");
+        r("DELETE", "/drh/employes/{}/documents/{}", "Retrait d'un document de la fiche d'un employé");
         r("PATCH", "/drh/employes/{}/desactiver", "Désactivation d'un employé");
         r("PATCH", "/drh/employes/{}/reactiver", "Réactivation d'un employé");
         r("POST", "/drh/missions", "Création d'une mission");

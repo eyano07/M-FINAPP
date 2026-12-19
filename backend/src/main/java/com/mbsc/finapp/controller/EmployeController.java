@@ -31,6 +31,42 @@ public class EmployeController {
     private final AvanceSalaireService avanceService;
     private final EmployePhotoService photoService;
     private final EmployeFicheService ficheService;
+    private final com.mbsc.finapp.service.EmployeDocumentService documentService;
+
+    /** Documents de l'agent (contrat, CV, aptitude physique…), PDF ou image. */
+    @GetMapping("/documents/types")
+    public java.util.Map<String, String> typesDocuments() {
+        return com.mbsc.finapp.service.EmployeDocumentService.TYPES;
+    }
+
+    @GetMapping("/{id}/documents")
+    public List<com.mbsc.finapp.service.EmployeDocumentService.DocumentEmploye> documents(@PathVariable Long id) {
+        return documentService.lister(id);
+    }
+
+    @PostMapping(value = "/{id}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public com.mbsc.finapp.service.EmployeDocumentService.DocumentEmploye ajouterDocument(@PathVariable Long id,
+            @RequestParam("type") String type, @RequestParam(value = "libelle", required = false) String libelle,
+            @RequestParam("fichier") org.springframework.web.multipart.MultipartFile fichier) {
+        return documentService.ajouter(id, type, libelle, fichier);
+    }
+
+    @GetMapping("/{id}/documents/{documentId}")
+    public ResponseEntity<org.springframework.core.io.Resource> document(@PathVariable Long id, @PathVariable Long documentId) {
+        var t = documentService.telecharger(id, documentId);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(t.typeMime()))
+            .header(HttpHeaders.CONTENT_DISPOSITION, org.springframework.http.ContentDisposition.inline()
+                .filename(t.nomFichier(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+            .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+            .body(t.ressource());
+    }
+
+    @DeleteMapping("/{id}/documents/{documentId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void supprimerDocument(@PathVariable Long id, @PathVariable Long documentId) {
+        documentService.supprimer(id, documentId);
+    }
     private final com.mbsc.finapp.service.LienUtilisateurAgentService lienUtilisateur;
 
     /** Comptes utilisateurs proposés au rattachement d'un agent, avec l'agent déjà rattaché. */
