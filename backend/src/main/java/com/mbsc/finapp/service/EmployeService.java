@@ -40,6 +40,7 @@ public class EmployeService {
 
     private final EmployeRepository repository;
     private final CompteOHADARepository compteRepository;
+    private final LienUtilisateurAgentService lienUtilisateur;
 
     @PreAuthorize("hasAnyRole('RESP_DRH', 'ADMIN')")
     @Transactional(readOnly = true)
@@ -135,6 +136,7 @@ public class EmployeService {
     }
 
     private void appliquer(Employe e, EmployeRequest req) {
+        lienUtilisateur.lierDepuisAgent(e, req.utilisateurId());
         e.setNomComplet(req.nomComplet());
         e.setCategorie(req.categorie());
         e.setPoste(req.poste());

@@ -56,6 +56,7 @@ import java.util.Map;
 public class AdminController {
 
     private final AdminService service;
+    private final com.mbsc.finapp.service.LienUtilisateurAgentService lienAgent;
     /** Copie en ligne d'un serveur local (V133) : l'activation d'un compte y est immediate puis relayee. */
     private final InstanceService instance;
     private final ActionsDistantesService relais;
@@ -109,6 +110,12 @@ public class AdminController {
     @GetMapping("/admin/users")
     public List<UserResponse> utilisateurs() {
         return service.listerUtilisateurs();
+    }
+
+    /** Agents (fiches employé) proposés au rattachement d'un utilisateur, avec le compte déjà rattaché (ADMIN). */
+    @GetMapping("/admin/users/agents")
+    public List<com.mbsc.finapp.service.LienUtilisateurAgentService.AgentLiable> agentsLiables() {
+        return lienAgent.agents();
     }
 
     /** Crée un nouvel utilisateur (ADMIN). */

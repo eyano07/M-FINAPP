@@ -31,6 +31,13 @@ public class EmployeController {
     private final AvanceSalaireService avanceService;
     private final EmployePhotoService photoService;
     private final EmployeFicheService ficheService;
+    private final com.mbsc.finapp.service.LienUtilisateurAgentService lienUtilisateur;
+
+    /** Comptes utilisateurs proposés au rattachement d'un agent, avec l'agent déjà rattaché. */
+    @GetMapping("/utilisateurs")
+    public List<com.mbsc.finapp.service.LienUtilisateurAgentService.UtilisateurLiable> utilisateursLiables() {
+        return lienUtilisateur.utilisateurs();
+    }
 
     /** Fiche détaillée : bulletins de l'agent et nombre de fois où il a été payé. */
     @GetMapping("/{id}/paiements")

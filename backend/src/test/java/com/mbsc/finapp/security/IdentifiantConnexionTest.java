@@ -38,7 +38,7 @@ class IdentifiantConnexionTest {
 
     private static UserCreateRequest creation(String identifiant) {
         return new UserCreateRequest("Kalunga", "Bruno", identifiant, "motdepasse-ok", "094589334", null,
-            "Direction Financière", "Lubumbashi", List.of("DFIN"));
+            "Direction Financière", "Lubumbashi", List.of("DFIN"), null);
     }
 
     private static Set<String> erreursCreation(String identifiant) {
@@ -91,7 +91,7 @@ class IdentifiantConnexionTest {
     @Test
     void le_mail_de_notification_reste_une_adresse() {
         UserCreateRequest req = new UserCreateRequest("Kalunga", "Bruno", "dfin_bruno", "motdepasse-ok", null,
-            "pas-une-adresse", null, null, List.of("DFIN"));
+            "pas-une-adresse", null, null, List.of("DFIN"), null);
         assertThat(validateur.validate(req)).extracting(v -> v.getPropertyPath().toString()).containsExactly("emailNotification");
     }
 

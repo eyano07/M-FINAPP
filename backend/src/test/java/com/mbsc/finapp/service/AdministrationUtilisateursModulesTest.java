@@ -51,7 +51,7 @@ class AdministrationUtilisateursModulesTest {
     private final AdminService service = new AdminService(
         mock(CompteOHADARepository.class), mock(EcritureGrandLivreRepository.class), users, roles,
         mock(TauxChangeRepository.class), encodeur, mock(CurrentUserProvider.class),
-        mock(DocumentationCompteService.class), mock(PermissionService.class), rolesDisponibles);
+        mock(DocumentationCompteService.class), mock(PermissionService.class), rolesDisponibles, mock(LienUtilisateurAgentService.class));
 
     @BeforeEach
     void preparer() {
@@ -89,7 +89,7 @@ class AdministrationUtilisateursModulesTest {
     }
 
     private static UserUpdateRequest modification(String... roles) {
-        return new UserUpdateRequest("N", "P", null, null, null, null, null, List.of(roles));
+        return new UserUpdateRequest("N", "P", null, null, null, null, null, List.of(roles), null);
     }
 
     private static Set<RoleType> types(User u) {
@@ -130,7 +130,7 @@ class AdministrationUtilisateursModulesTest {
     // ---------------------------------------------------------------------
 
     private static UserCreateRequest creation(String... roles) {
-        return new UserCreateRequest("Nom", "Prenom", "nouveau", "motdepasse-ok", null, null, null, null, List.of(roles));
+        return new UserCreateRequest("Nom", "Prenom", "nouveau", "motdepasse-ok", null, null, null, null, List.of(roles), null);
     }
 
     @Test

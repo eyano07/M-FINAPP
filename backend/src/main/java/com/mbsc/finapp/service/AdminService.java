@@ -57,6 +57,7 @@ public class AdminService {
     private final PermissionService permissionService;
     /** Etat des modules : un role dont le module est coupe n'est plus propose, ni ses comptes montres. */
     private final RolesDisponibles rolesDisponibles;
+    private final LienUtilisateurAgentService lienAgent;
 
     /** Plan comptable OHADA, accessible a tout utilisateur authentifie. */
     @Transactional(readOnly = true)
@@ -290,7 +291,9 @@ public class AdminService {
             .doitChangerMotDePasse(true)
             .roles(roles)
             .build();
-        return avecDroitsParDefaut(userRepository.save(u), etat);
+        u = userRepository.save(u);
+        lienAgent.lierDepuisUtilisateur(u.getId(), req.employeId());
+        return avecDroitsParDefaut(u, etat);
     }
 
     /**
@@ -347,6 +350,7 @@ public class AdminService {
         u.setFonction(videEnNull(req.fonction()));
         u.setAffectation(videEnNull(req.affectation()));
         u.setRoles(rolesApresModification(u, resoudreRoles(req.roles()), etat));
+        lienAgent.lierDepuisUtilisateur(u.getId(), req.employeId());
         return avecDroitsParDefaut(userRepository.save(u), etat);
     }
 

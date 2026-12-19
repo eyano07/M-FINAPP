@@ -30,6 +30,21 @@ interface Employe {
   compteAvance?: string | null
   /** Une photo d'identité (type passeport) est enregistrée. */
   aPhoto?: boolean
+  /** Compte utilisateur rattaché à l'agent (null = aucun). */
+  utilisateurId?: number | null
+}
+
+interface UtilisateurLiable {
+  id: number
+  identifiant: string
+  prenom: string | null
+  nom: string | null
+  telephone: string | null
+  emailNotification: string | null
+  fonction: string | null
+  affectation: string | null
+  actif: boolean
+  employeId: number | null
 }
 
 interface LignePaie {
@@ -58,6 +73,30 @@ const api = useApi()
 const auth = useAuthStore()
 const canWrite = computed(() => auth.hasAnyRole(['RESP_DRH']))
 const parametresStore = useParametresStore()
+
+// ── Compte utilisateur rattaché (19/12/2026) : choisir un utilisateur reprend ses données dans la fiche ──
+const utilisateurs = ref<UtilisateurLiable[]>([])
+const nomUtilisateur = (u: UtilisateurLiable) => `${u.prenom ?? ''} ${u.nom ?? ''}`.trim() || u.identifiant
+const utilisateurDe = (id: number | null | undefined) => utilisateurs.value.find(u => u.id === id) ?? null
+/** Comptes proposés : libres, ou déjà rattachés à l'agent en cours de modification. */
+const utilisateursProposes = computed(() => utilisateurs.value
+  .filter(u => u.employeId === null || u.employeId === editing.value?.id)
+  .map(u => ({ value: u.id, title: `${nomUtilisateur(u)} — ${u.identifiant}${u.fonction ? ' (' + u.fonction + ')' : ''}` })))
+async function chargerUtilisateurs() {
+  if (!canWrite.value) return
+  utilisateurs.value = await api<UtilisateurLiable[]>('/drh/employes/utilisateurs').catch(() => [])
+}
+function reprendreUtilisateur(id: number | null) {
+  form.utilisateurId = id
+  const u = utilisateurDe(id)
+  if (!u) return
+  form.nomComplet = nomUtilisateur(u)
+  if (u.telephone) form.telephone = u.telephone
+  const mail = u.emailNotification || (u.identifiant.includes('@') ? u.identifiant : '')
+  if (mail) form.email = mail
+  if (u.fonction) form.poste = u.fonction
+  if (u.affectation) form.affectation = u.affectation
+}
 
 // ── Photo d'identité (facultative), servie avec le jeton : chargée en blob puis affichée par URL locale ──
 const photos = reactive<Record<number, string>>({})
@@ -150,6 +189,7 @@ const formVide = () => ({
   situationFamiliale: 'CELIBATAIRE',
   nombreEnfants: 0, diplome: '', ancienneteAnnees: 0, rendementPct: null as number | null,
   conforme: true, superviseur: false, expatrie: false,
+  utilisateurId: null as number | null,
 })
 const form = reactive(formVide())
 
@@ -165,7 +205,7 @@ async function charger() {
     loading.value = false
   }
 }
-onMounted(() => { charger(); parametresStore.charger() })
+onMounted(() => { charger(); chargerUtilisateurs(); parametresStore.charger() })
 let rechercheTimer: ReturnType<typeof setTimeout> | null = null
 watch(recherche, () => {
   if (rechercheTimer) clearTimeout(rechercheTimer)
@@ -189,6 +229,7 @@ function ouvrirEdition(e: Employe) {
     salaireBaseUsd: e.salaireBaseUsd, situationFamiliale: e.situationFamiliale ?? 'CELIBATAIRE',
     nombreEnfants: e.nombreEnfants, diplome: e.diplome ?? '', ancienneteAnnees: e.ancienneteAnnees,
     rendementPct: e.rendementPct, conforme: e.conforme, superviseur: e.superviseur, expatrie: e.expatrie,
+    utilisateurId: e.utilisateurId ?? null,
   })
   reinitialiserPhoto()
   chargerPhoto(e)
@@ -227,6 +268,7 @@ async function enregistrer() {
       await api(`/drh/employes/${enregistre.id}/photo`, { method: 'DELETE' })
     }
     reinitialiserPhoto()
+    chargerUtilisateurs()
     dialog.value = false
     await charger()
   } catch (e: any) {
@@ -355,6 +397,17 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
         <v-divider />
         <v-card-text>
           <v-alert v-if="erreur" type="error" variant="tonal" density="compact" class="mb-3">{{ erreur }}</v-alert>
+          <v-autocomplete
+            :model-value="form.utilisateurId"
+            :items="utilisateursProposes"
+            label="Compte utilisateur rattaché (facultatif)"
+            prepend-inner-icon="mdi-account-key-outline"
+            variant="outlined" density="comfortable" clearable class="mb-2"
+            no-data-text="Aucun utilisateur libre"
+            hint="Reprend le nom, le téléphone, l'e-mail, la fonction et l'affectation du compte. Un utilisateur ne peut être rattaché qu'à un seul agent."
+            persistent-hint
+            @update:model-value="reprendreUtilisateur"
+          />
           <!-- Photo d'identité (type passeport), facultative : JPEG, PNG ou WEBP, 5 Mo au plus. -->
           <div class="d-flex align-center ga-4 mb-4">
             <div class="photo-passeport">
@@ -475,6 +528,7 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
                 <tr><th>Diplôme</th><td>{{ detail.diplome || '—' }}</td><th>Ancienneté</th><td>{{ detail.ancienneteAnnees }} an(s)</td></tr>
                 <tr><th>Rendement</th><td>{{ detail.rendementPct != null ? detail.rendementPct + ' %' : '—' }}</td><th>Compte de rémunérations</th><td>{{ detail.compteRemuneration || '—' }}</td></tr>
                 <tr><th>Compte d'avances</th><td>{{ detail.compteAvance || '—' }}</td><th>Compte de prêt</th><td>{{ detail.comptePret || '—' }}</td></tr>
+                <tr><th>Compte utilisateur</th><td colspan="3">{{ utilisateurDe(detail.utilisateurId) ? nomUtilisateur(utilisateurDe(detail.utilisateurId)!) + ' — ' + utilisateurDe(detail.utilisateurId)!.identifiant : (detail.utilisateurId ? 'Rattaché' : 'Aucun') }}</td></tr>
               </tbody>
             </table>
 
@@ -552,6 +606,7 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
             <tr><th>Diplôme</th><td>{{ detail.diplome || '—' }}</td><th>Ancienneté</th><td>{{ detail.ancienneteAnnees }} an(s)</td></tr>
             <tr><th>Rendement</th><td>{{ detail.rendementPct != null ? detail.rendementPct + ' %' : '—' }}</td><th>Compte de rémunérations</th><td>{{ detail.compteRemuneration || '—' }}</td></tr>
             <tr><th>Compte d'avances</th><td>{{ detail.compteAvance || '—' }}</td><th>Compte de prêt</th><td>{{ detail.comptePret || '—' }}</td></tr>
+            <tr><th>Compte utilisateur</th><td colspan="3">{{ utilisateurDe(detail.utilisateurId) ? nomUtilisateur(utilisateurDe(detail.utilisateurId)!) + ' — ' + utilisateurDe(detail.utilisateurId)!.identifiant : (detail.utilisateurId ? 'Rattaché' : 'Aucun') }}</td></tr>
           </tbody>
         </table>
         <h3 class="fiche-agent__titre">Paiements — payé {{ historique?.nombrePaiements ?? 0 }} fois, {{ fmtUsd(historique?.totalPaye ?? 0) }} au total</h3>

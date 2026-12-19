@@ -43,7 +43,7 @@ class CreationUtilisateurIdentifiantTest {
     private final AdminService service = new AdminService(
         mock(CompteOHADARepository.class), mock(EcritureGrandLivreRepository.class), users, roles,
         mock(TauxChangeRepository.class), encodeur, mock(CurrentUserProvider.class),
-        mock(DocumentationCompteService.class), mock(PermissionService.class), rolesDisponibles);
+        mock(DocumentationCompteService.class), mock(PermissionService.class), rolesDisponibles, mock(LienUtilisateurAgentService.class));
 
     @BeforeEach
     void tousLesModulesSontActifs() {
@@ -52,7 +52,7 @@ class CreationUtilisateurIdentifiantTest {
 
     private static UserCreateRequest demande(String identifiant) {
         return new UserCreateRequest("Kalunga", "Bruno", identifiant, "motdepasse-ok", "094589334", null,
-            "Direction Financière", "Lubumbashi", List.of("DFIN"));
+            "Direction Financière", "Lubumbashi", List.of("DFIN"), null);
     }
 
     private void preparer() {
