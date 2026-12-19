@@ -20,6 +20,7 @@ public class FichiersReplication {
         "pieces_jointes", "chemin_stockage",
         "users", "photo_chemin_stockage",
         "drh_employes", "photo_chemin_stockage",
+        "drh_documents_employe", "chemin_stockage",
         "parametres_entreprise", "logo_chemin_stockage");
 
     private final JdbcTemplate jdbc;

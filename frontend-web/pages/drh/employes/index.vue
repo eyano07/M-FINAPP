@@ -153,6 +153,7 @@ async function ouvrirDetail(e: Employe) {
   historique.value = null
   detailDialog.value = true
   chargerPhoto(e)
+  chargerDocuments(e.id)
   chargementDetail.value = true
   try {
     historique.value = await api<HistoriquePaie>(`/drh/employes/${e.id}/paiements`)
@@ -162,6 +163,105 @@ async function ouvrirDetail(e: Employe) {
     chargementDetail.value = false
   }
 }
+// ── Documents de l'agent (contrat, CV, aptitude physique…), PDF ou image : affichables et téléchargeables ──
+interface DocumentEmploye {
+  id: number
+  type: string
+  typeLibelle: string
+  libelle: string | null
+  nomFichier: string
+  typeMime: string
+  taille: number
+  dateAjout: string
+  ajoutePar: string | null
+}
+const dialogues = useDialogues()
+const documents = ref<DocumentEmploye[]>([])
+const typesDocuments = ref<{ value: string, title: string }[]>([])
+const nouveauDocType = ref('CONTRAT')
+const nouveauDocLibelle = ref('')
+const documentInput = ref<HTMLInputElement | null>(null)
+const envoiDocument = ref(false)
+const apercu = ref<{ doc: DocumentEmploye, url: string } | null>(null)
+async function chargerDocuments(id: number) {
+  documents.value = []
+  if (!typesDocuments.value.length) {
+    const t = await api<Record<string, string>>('/drh/employes/documents/types').catch(() => ({}))
+    typesDocuments.value = Object.entries(t).map(([value, title]) => ({ value, title }))
+  }
+  documents.value = await api<DocumentEmploye[]>(`/drh/employes/${id}/documents`).catch(() => [])
+}
+async function ajouterDocument(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const f = input.files?.[0]
+  input.value = ''
+  if (!f || !detail.value) return
+  if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { erreur.value = 'Format non autorisé. Formats acceptés : PDF, JPEG, PNG, WEBP.'; return }
+  if (f.size > 20 * 1024 * 1024) { erreur.value = 'Le document dépasse la taille maximale autorisée (20 Mo).'; return }
+  const fd = new FormData()
+  fd.append('type', nouveauDocType.value)
+  if (nouveauDocLibelle.value.trim()) fd.append('libelle', nouveauDocLibelle.value.trim())
+  fd.append('fichier', f)
+  envoiDocument.value = true
+  erreur.value = ''
+  try {
+    await api(`/drh/employes/${detail.value.id}/documents`, { method: 'POST', body: fd })
+    nouveauDocLibelle.value = ''
+    await chargerDocuments(detail.value.id)
+  } catch (e: any) {
+    erreur.value = messageErreurApi(e, "Le document n'a pas pu être ajouté.")
+  } finally {
+    envoiDocument.value = false
+  }
+}
+async function blobDocument(d: DocumentEmploye) {
+  return await api<Blob>(`/drh/employes/${detail.value!.id}/documents/${d.id}`, { responseType: 'blob' })
+}
+async function afficherDocument(d: DocumentEmploye) {
+  try {
+    const blob = await blobDocument(d)
+    fermerApercu()
+    apercu.value = { doc: d, url: URL.createObjectURL(new Blob([blob], { type: d.typeMime })) }
+  } catch (e: any) {
+    erreur.value = messageErreurApi(e, "Impossible d'ouvrir le document.")
+  }
+}
+function fermerApercu() {
+  if (apercu.value) URL.revokeObjectURL(apercu.value.url)
+  apercu.value = null
+}
+async function telechargerDocument(d: DocumentEmploye) {
+  try {
+    const url = URL.createObjectURL(await blobDocument(d))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = d.nomFichier
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  } catch (e: any) {
+    erreur.value = messageErreurApi(e, 'Impossible de télécharger le document.')
+  }
+}
+async function supprimerDocument(d: DocumentEmploye) {
+  const ok = await dialogues.confirmer({
+    titre: 'Retirer ce document ?',
+    message: `${d.typeLibelle}${d.libelle ? ' — ' + d.libelle : ''} (${d.nomFichier}) sera supprimé de la fiche de l'agent.`,
+    bouton: 'Retirer',
+    nature: 'danger',
+    icone: 'mdi-file-remove-outline',
+  })
+  if (!ok || !detail.value) return
+  try {
+    await api(`/drh/employes/${detail.value.id}/documents/${d.id}`, { method: 'DELETE' })
+    await chargerDocuments(detail.value.id)
+  } catch (e: any) {
+    erreur.value = messageErreurApi(e, "Le document n'a pas pu être retiré.")
+  }
+}
+const tailleLisible = (o: number) => o < 1024 * 1024 ? `${Math.max(1, Math.round(o / 1024))} Ko` : `${(o / 1024 / 1024).toFixed(1)} Mo`
+
 function clicLigne(_: Event, ligne: { item: Employe }) {
   ouvrirDetail(ligne.item)
 }
@@ -553,8 +653,62 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
                 </tr>
               </tbody>
             </table>
+
+            <h3 class="fiche-agent__titre">Documents ({{ documents.length }})</h3>
+            <table class="fiche-agent__liste">
+              <thead>
+                <tr><th>Document</th><th>Fichier</th><th>Ajouté le</th><th class="text-right">Actions</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="d in documents" :key="d.id">
+                  <td>
+                    <v-icon :icon="d.typeMime === 'application/pdf' ? 'mdi-file-pdf-box' : 'mdi-file-image-outline'" size="18"
+                      :color="d.typeMime === 'application/pdf' ? 'error' : 'primary'" class="mr-1" />
+                    {{ d.typeLibelle }}<span v-if="d.libelle" class="text-medium-emphasis"> — {{ d.libelle }}</span>
+                  </td>
+                  <td class="text-medium-emphasis">{{ d.nomFichier }} · {{ tailleLisible(d.taille) }}</td>
+                  <td>{{ fmtDate(d.dateAjout) }}</td>
+                  <td class="text-right text-no-wrap">
+                    <v-btn size="small" variant="text" icon="mdi-eye-outline" title="Afficher" @click="afficherDocument(d)" />
+                    <v-btn size="small" variant="text" icon="mdi-download-outline" title="Télécharger" @click="telechargerDocument(d)" />
+                    <v-btn v-if="canWrite" size="small" variant="text" color="error" icon="mdi-delete-outline" title="Retirer" @click="supprimerDocument(d)" />
+                  </td>
+                </tr>
+                <tr v-if="!documents.length">
+                  <td colspan="4" class="text-center text-medium-emphasis">Aucun document attaché à cet agent.</td>
+                </tr>
+              </tbody>
+            </table>
+            <div v-if="canWrite" class="d-flex flex-wrap align-center ga-2 mt-3">
+              <v-select v-model="nouveauDocType" :items="typesDocuments" label="Type de document" variant="outlined"
+                density="compact" hide-details style="max-width: 280px" />
+              <v-text-field v-model="nouveauDocLibelle" label="Précision (facultatif)" variant="outlined" density="compact"
+                hide-details style="max-width: 240px" />
+              <input ref="documentInput" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden @change="ajouterDocument">
+              <v-btn color="primary" variant="tonal" prepend-icon="mdi-paperclip" :loading="envoiDocument" @click="documentInput?.click()">
+                Joindre un document
+              </v-btn>
+              <span class="text-caption text-medium-emphasis">PDF ou image, 20 Mo au plus</span>
+            </div>
           </div>
         </v-card-text>
+      </v-card>
+    </v-dialog>
+
+    <!-- Aperçu d'un document de l'agent (PDF ou image). -->
+    <v-dialog :model-value="!!apercu" max-width="1000" @update:model-value="v => { if (!v) fermerApercu() }">
+      <v-card v-if="apercu">
+        <v-card-title class="d-flex align-center">
+          <span class="text-truncate">{{ apercu.doc.typeLibelle }}<span v-if="apercu.doc.libelle"> — {{ apercu.doc.libelle }}</span></span>
+          <v-spacer />
+          <v-btn variant="tonal" size="small" prepend-icon="mdi-download-outline" class="mr-2" @click="telechargerDocument(apercu.doc)">Télécharger</v-btn>
+          <v-btn icon="mdi-close" variant="text" size="small" @click="fermerApercu" />
+        </v-card-title>
+        <v-divider />
+        <div class="apercu-document">
+          <iframe v-if="apercu.doc.typeMime === 'application/pdf'" :src="apercu.url" title="Document" />
+          <img v-else :src="apercu.url" :alt="apercu.doc.nomFichier">
+        </div>
       </v-card>
     </v-dialog>
 
@@ -625,6 +779,17 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
             <tr v-if="!historique?.bulletins.length"><td colspan="5">Aucun bulletin pour cet agent.</td></tr>
           </tbody>
         </table>
+        <h3 class="fiche-agent__titre">Documents au dossier ({{ documents.length }})</h3>
+        <table class="fiche-agent__liste">
+          <tbody>
+            <tr v-for="d in documents" :key="d.id">
+              <td>{{ d.typeLibelle }}<span v-if="d.libelle"> — {{ d.libelle }}</span></td>
+              <td>{{ d.nomFichier }}</td>
+              <td>{{ fmtDate(d.dateAjout) }}</td>
+            </tr>
+            <tr v-if="!documents.length"><td colspan="3">Aucun document attaché.</td></tr>
+          </tbody>
+        </table>
         <div class="fiche-agent__signature">Le Responsable des Ressources Humaines</div>
       </div>
     </div>
@@ -664,6 +829,9 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
 .fiche-agent__liste td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; }
 .fiche-agent__signature { display: none; }
 .fiche-impression { display: none; }
+.apercu-document { height: 75vh; background: #f3f4f6; display: flex; align-items: center; justify-content: center; }
+.apercu-document iframe { width: 100%; height: 100%; border: 0; }
+.apercu-document img { max-width: 100%; max-height: 100%; object-fit: contain; }
 
 @media print {
   .fiche-impression { display: block; }
