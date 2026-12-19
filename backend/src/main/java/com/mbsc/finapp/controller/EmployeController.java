@@ -4,6 +4,8 @@ import com.mbsc.finapp.dto.drh.EmployeRequest;
 import com.mbsc.finapp.dto.drh.EmployeResponse;
 import com.mbsc.finapp.service.AvanceSalaireService;
 import com.mbsc.finapp.service.DrhExcelService;
+import com.mbsc.finapp.service.EmployeFicheService;
+import com.mbsc.finapp.service.EmployePhotoService;
 import com.mbsc.finapp.service.EmployeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,34 @@ public class EmployeController {
     private final EmployeService service;
     private final DrhExcelService excelService;
     private final AvanceSalaireService avanceService;
+    private final EmployePhotoService photoService;
+    private final EmployeFicheService ficheService;
+
+    /** Fiche détaillée : bulletins de l'agent et nombre de fois où il a été payé. */
+    @GetMapping("/{id}/paiements")
+    public EmployeFicheService.HistoriquePaie paiements(@PathVariable Long id) {
+        return ficheService.historique(id);
+    }
+
+    /** Photo d'identité (type passeport) de l'agent, facultative : ajout ou remplacement. */
+    @PostMapping(value = "/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public EmployeResponse remplacerPhoto(@PathVariable Long id, @RequestParam("fichier") org.springframework.web.multipart.MultipartFile fichier) {
+        return photoService.remplacer(id, fichier);
+    }
+
+    @DeleteMapping("/{id}/photo")
+    public EmployeResponse retirerPhoto(@PathVariable Long id) {
+        return photoService.retirer(id);
+    }
+
+    @GetMapping("/{id}/photo")
+    public ResponseEntity<org.springframework.core.io.Resource> photo(@PathVariable Long id) {
+        var t = photoService.telecharger(id);
+        MediaType type = t.typeMime() != null ? MediaType.parseMediaType(t.typeMime()) : MediaType.APPLICATION_OCTET_STREAM;
+        return ResponseEntity.ok().contentType(type)
+            .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300")
+            .body(t.ressource());
+    }
 
     @GetMapping
     public List<EmployeResponse> lister(@RequestParam(required = false) String q) {

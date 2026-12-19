@@ -30,7 +30,9 @@ public record EmployeResponse(
     String compteRemuneration,
     String comptePret,
     /** Compte d'avances de l'agent sous 4211 (audit DRH du 15/11/2026, D-06). */
-    String compteAvance
+    String compteAvance,
+    /** Une photo d'identité est enregistrée (servie par GET /drh/employes/{id}/photo). */
+    boolean aPhoto
 ) {
     public static EmployeResponse from(Employe e) {
         return new EmployeResponse(
@@ -38,6 +40,6 @@ public record EmployeResponse(
             e.getEmail(), e.getTelephone(), e.getDateEmbauche(), e.getDateNaissance(), e.getSalaireBaseUsd(),
             e.getSituationFamiliale(), e.getNombreEnfants(), e.getDiplome(), e.getAncienneteAnnees(),
             e.getRendementPct(), e.isConforme(), e.isSuperviseur(), e.isExpatrie(), e.isActif(),
-            e.getCompteRemuneration(), e.getComptePret(), e.getCompteAvance());
+            e.getCompteRemuneration(), e.getComptePret(), e.getCompteAvance(), e.getPhotoCheminStockage() != null);
     }
 }

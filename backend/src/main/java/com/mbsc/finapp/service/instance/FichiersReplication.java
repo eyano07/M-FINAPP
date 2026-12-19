@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Fichiers references par les donnees recopiees (pieces jointes des notes, photos de profil, logo de l'entreprise) :
+ * Fichiers references par les donnees recopiees (pieces jointes des notes, photos de profil et des employes, logo de l'entreprise) :
  * ils suivent les lignes qui les citent, au meme chemin relatif sur les deux serveurs.
  */
 @Component
@@ -19,6 +19,7 @@ public class FichiersReplication {
     public static final Map<String, String> COLONNES = Map.of(
         "pieces_jointes", "chemin_stockage",
         "users", "photo_chemin_stockage",
+        "drh_employes", "photo_chemin_stockage",
         "parametres_entreprise", "logo_chemin_stockage");
 
     private final JdbcTemplate jdbc;

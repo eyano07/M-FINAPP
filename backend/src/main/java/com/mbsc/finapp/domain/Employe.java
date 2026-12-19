@@ -117,6 +117,13 @@ public class Employe {
      * Compte de prêt de l'agent (27281, 27282…), ouvert automatiquement sous 2728 à l'enregistrement de la fiche ;
      * crédité par la retenue de prêt de ses bulletins (audit DRH du 15/11/2026, D-03). À défaut, la retenue va en 2728.
      */
+    /** Photo d'identité (type passeport), facultative : chemin relatif dans le stockage de fichiers (V184). */
+    @Column(name = "photo_chemin_stockage", length = 255)
+    private String photoCheminStockage;
+
+    @Column(name = "photo_type_mime", length = 100)
+    private String photoTypeMime;
+
     @Column(name = "compte_pret", length = 20)
     private String comptePret;
 
