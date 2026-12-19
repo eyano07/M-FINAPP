@@ -23,7 +23,9 @@ import java.util.Set;
 
 /**
  * Documents facultatifs attachés à un agent (19/12/2026) : contrat, CV, aptitude physique, bonne vie et mœurs, carte
- * d'identité, carte ONEM… en PDF ou en image (20 Mo au plus). Consultables et téléchargeables depuis la fiche de l'agent.
+ * d'identité, carte ONEM… en PDF ou en image, 3 Mo au plus (l'écran compresse une image plus lourde avant l'envoi).
+ * Le fichier est renommé « <type de document> - <nom de l'agent> » (pour « Autre document », la précision remplace le
+ * type). Consultables et téléchargeables depuis la fiche de l'agent.
  */
 @Service
 @RequiredArgsConstructor
@@ -42,7 +44,7 @@ public class EmployeDocumentService {
         TYPES.put("AUTRE", "Autre document");
     }
     static final Set<String> MIME_AUTORISES = Set.of("application/pdf", "image/jpeg", "image/jpg", "image/png", "image/webp");
-    static final long TAILLE_MAX_OCTETS = 20L * 1024 * 1024;
+    static final long TAILLE_MAX_OCTETS = 3L * 1024 * 1024;
 
     private final JdbcTemplate jdbc;
     private final EmployeRepository employes;
@@ -71,7 +73,8 @@ public class EmployeDocumentService {
     @PreAuthorize("hasAnyRole('RESP_DRH', 'ADMIN')")
     @Transactional
     public DocumentEmploye ajouter(Long employeId, String type, String libelle, MultipartFile fichier) {
-        exigerEmploye(employeId);
+        var employe = employes.findById(employeId)
+            .orElseThrow(() -> RessourceIntrouvableException.of("Employe", employeId));
         if (type == null || !TYPES.containsKey(type)) {
             throw new IllegalArgumentException("Type de document inconnu.");
         }
@@ -79,7 +82,7 @@ public class EmployeDocumentService {
             throw new IllegalArgumentException("Le fichier est vide ou absent.");
         }
         if (fichier.getSize() > TAILLE_MAX_OCTETS) {
-            throw new IllegalArgumentException("Le document dépasse la taille maximale autorisée (20 Mo).");
+            throw new IllegalArgumentException("Le document dépasse la taille maximale autorisée (3 Mo).");
         }
         String mime = fichier.getContentType() == null ? "" : fichier.getContentType().toLowerCase();
         if (!MIME_AUTORISES.contains(mime)) {
@@ -89,9 +92,7 @@ public class EmployeDocumentService {
         if (lib != null && lib.length() > 200) {
             throw new IllegalArgumentException("Le libellé ne doit pas dépasser 200 caractères.");
         }
-        String nom = StringUtils.hasText(fichier.getOriginalFilename())
-            ? StringUtils.getFilename(fichier.getOriginalFilename()) : "document";
-        if (nom.length() > 255) nom = nom.substring(nom.length() - 255);
+        String nom = nomDocument(type, lib, employe.getNomComplet(), mime);
         String chemin = storage.enregistrer("employes/documents", fichier);
         String auteur = currentUser.requireUser().getEmail();
         GeneratedKeyHolder cle = new GeneratedKeyHolder();
@@ -128,6 +129,23 @@ public class EmployeDocumentService {
         Map<String, Object> d = charger(employeId, documentId);
         jdbc.update("delete from drh_documents_employe where id = ?", documentId);
         storage.supprimer((String) d.get("chemin_stockage"));
+    }
+
+    /** « Contrat de travail - Claude Mande.pdf » ; pour AUTRE, la précision (si saisie) remplace le type. */
+    static String nomDocument(String type, String libelle, String nomAgent, String mime) {
+        String intitule = "AUTRE".equals(type) && StringUtils.hasText(libelle)
+            ? Character.toUpperCase(libelle.trim().charAt(0)) + libelle.trim().substring(1)
+            : TYPES.getOrDefault(type, "Document");
+        String base = (intitule + " - " + (nomAgent == null ? "" : nomAgent.trim()))
+            .replaceAll("[\\\\/:*?\"<>|]+", " ").replaceAll("\\s+", " ").trim();
+        if (base.length() > 200) base = base.substring(0, 200).trim();
+        String ext = switch (mime) {
+            case "application/pdf" -> ".pdf";
+            case "image/png" -> ".png";
+            case "image/webp" -> ".webp";
+            default -> ".jpg";
+        };
+        return base + ext;
     }
 
     private Map<String, Object> charger(Long employeId, Long documentId) {

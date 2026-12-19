@@ -197,19 +197,27 @@ async function ajouterDocument(ev: Event) {
   input.value = ''
   if (!f || !detail.value) return
   if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { erreur.value = 'Format non autorisé. Formats acceptés : PDF, JPEG, PNG, WEBP.'; return }
-  if (f.size > 20 * 1024 * 1024) { erreur.value = 'Le document dépasse la taille maximale autorisée (20 Mo).'; return }
-  const fd = new FormData()
-  fd.append('type', nouveauDocType.value)
-  if (nouveauDocLibelle.value.trim()) fd.append('libelle', nouveauDocLibelle.value.trim())
-  fd.append('fichier', f)
   envoiDocument.value = true
   erreur.value = ''
   try {
+    // 3 Mo au plus : une image plus lourde est compressée ici (qualité gardée au plus haut possible) ; un PDF est refusé.
+    let fichier: Blob = f
+    if (f.size > TAILLE_MAX_DOCUMENT) {
+      if (f.type === 'application/pdf') {
+        erreur.value = 'Le PDF dépasse 3 Mo. Réduisez-le (impression en PDF, scan en qualité standard) avant de le joindre.'
+        return
+      }
+      fichier = await compresserImage(f)
+    }
+    const fd = new FormData()
+    fd.append('type', nouveauDocType.value)
+    if (nouveauDocLibelle.value.trim()) fd.append('libelle', nouveauDocLibelle.value.trim())
+    fd.append('fichier', fichier, f.name)
     await api(`/drh/employes/${detail.value.id}/documents`, { method: 'POST', body: fd })
     nouveauDocLibelle.value = ''
     await chargerDocuments(detail.value.id)
   } catch (e: any) {
-    erreur.value = messageErreurApi(e, "Le document n'a pas pu être ajouté.")
+    erreur.value = e instanceof Error && !('data' in e) ? e.message : messageErreurApi(e, "Le document n'a pas pu être ajouté.")
   } finally {
     envoiDocument.value = false
   }
@@ -260,6 +268,38 @@ async function supprimerDocument(d: DocumentEmploye) {
     erreur.value = messageErreurApi(e, "Le document n'a pas pu être retiré.")
   }
 }
+const TAILLE_MAX_DOCUMENT = 3 * 1024 * 1024
+/**
+ * Compresse une image sous 3 Mo en gardant la meilleure qualité possible : JPEG de qualité 0,92 puis décroissante
+ * (jusqu'à 0,6), et réduction des dimensions par paliers de 15 % seulement si cela ne suffit pas.
+ */
+async function compresserImage(f: File): Promise<Blob> {
+  const image = await createImageBitmap(f)
+  let largeur = image.width
+  let hauteur = image.height
+  const toile = document.createElement('canvas')
+  for (let essai = 0; essai < 12; essai++) {
+    toile.width = largeur
+    toile.height = hauteur
+    const ctx = toile.getContext('2d')!
+    ctx.fillStyle = '#fff' // fond blanc pour les PNG transparents
+    ctx.fillRect(0, 0, largeur, hauteur)
+    ctx.drawImage(image, 0, 0, largeur, hauteur)
+    for (const qualite of [0.92, 0.85, 0.78, 0.7, 0.6]) {
+      const blob = await new Promise<Blob | null>(r => toile.toBlob(r, 'image/jpeg', qualite))
+      if (blob && blob.size <= TAILLE_MAX_DOCUMENT) {
+        image.close()
+        return blob
+      }
+    }
+    largeur = Math.round(largeur * 0.85)
+    hauteur = Math.round(hauteur * 0.85)
+  }
+  image.close()
+  throw new Error("L'image n'a pas pu être compressée sous 3 Mo.")
+}
+const iconeDocument = (t: string) => t === 'application/pdf' ? 'mdi-file-pdf-box' : 'mdi-file-image-outline'
+
 const tailleLisible = (o: number) => o < 1024 * 1024 ? `${Math.max(1, Math.round(o / 1024))} Ko` : `${(o / 1024 / 1024).toFixed(1)} Mo`
 
 function clicLigne(_: Event, ligne: { item: Employe }) {
@@ -655,30 +695,26 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
             </table>
 
             <h3 class="fiche-agent__titre">Documents ({{ documents.length }})</h3>
-            <table class="fiche-agent__liste">
-              <thead>
-                <tr><th>Document</th><th>Fichier</th><th>Ajouté le</th><th class="text-right">Actions</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="d in documents" :key="d.id">
-                  <td>
-                    <v-icon :icon="d.typeMime === 'application/pdf' ? 'mdi-file-pdf-box' : 'mdi-file-image-outline'" size="18"
-                      :color="d.typeMime === 'application/pdf' ? 'error' : 'primary'" class="mr-1" />
-                    {{ d.typeLibelle }}<span v-if="d.libelle" class="text-medium-emphasis"> — {{ d.libelle }}</span>
-                  </td>
-                  <td class="text-medium-emphasis">{{ d.nomFichier }} · {{ tailleLisible(d.taille) }}</td>
-                  <td>{{ fmtDate(d.dateAjout) }}</td>
-                  <td class="text-right text-no-wrap">
-                    <v-btn size="small" variant="text" icon="mdi-eye-outline" title="Afficher" @click="afficherDocument(d)" />
-                    <v-btn size="small" variant="text" icon="mdi-download-outline" title="Télécharger" @click="telechargerDocument(d)" />
-                    <v-btn v-if="canWrite" size="small" variant="text" color="error" icon="mdi-delete-outline" title="Retirer" @click="supprimerDocument(d)" />
-                  </td>
-                </tr>
-                <tr v-if="!documents.length">
-                  <td colspan="4" class="text-center text-medium-emphasis">Aucun document attaché à cet agent.</td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="docs-agent">
+              <div v-for="d in documents" :key="d.id" class="doc-agent">
+                <div class="doc-agent__icone" :class="d.typeMime === 'application/pdf' ? 'doc-agent__icone--pdf' : 'doc-agent__icone--image'">
+                  <v-icon :icon="iconeDocument(d.typeMime)" size="22" />
+                </div>
+                <div class="doc-agent__texte">
+                  <div class="doc-agent__type">{{ d.type === 'AUTRE' && d.libelle ? d.libelle : d.typeLibelle }}</div>
+                  <div class="doc-agent__meta">
+                    <span class="doc-agent__fichier" :title="d.nomFichier">{{ d.nomFichier }}</span>
+                    <span>{{ d.typeMime === 'application/pdf' ? 'PDF' : 'Image' }} · {{ tailleLisible(d.taille) }} · ajouté le {{ fmtDate(d.dateAjout) }}</span>
+                  </div>
+                </div>
+                <div class="doc-agent__actions">
+                  <v-btn size="small" variant="text" icon="mdi-eye-outline" title="Afficher" @click="afficherDocument(d)" />
+                  <v-btn size="small" variant="text" icon="mdi-download-outline" title="Télécharger" @click="telechargerDocument(d)" />
+                  <v-btn v-if="canWrite" size="small" variant="text" color="error" icon="mdi-delete-outline" title="Retirer" @click="supprimerDocument(d)" />
+                </div>
+              </div>
+              <div v-if="!documents.length" class="text-center text-medium-emphasis py-3">Aucun document attaché à cet agent.</div>
+            </div>
             <div v-if="canWrite" class="d-flex flex-wrap align-center ga-2 mt-3">
               <v-select v-model="nouveauDocType" :items="typesDocuments" label="Type de document" variant="outlined"
                 density="compact" hide-details style="max-width: 280px" />
@@ -688,7 +724,7 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
               <v-btn color="primary" variant="tonal" prepend-icon="mdi-paperclip" :loading="envoiDocument" @click="documentInput?.click()">
                 Joindre un document
               </v-btn>
-              <span class="text-caption text-medium-emphasis">PDF ou image, 20 Mo au plus</span>
+              <span class="text-caption text-medium-emphasis">PDF ou image, 3 Mo au plus (une image plus lourde est compressée)</span>
             </div>
           </div>
         </v-card-text>
@@ -780,11 +816,14 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
           </tbody>
         </table>
         <h3 class="fiche-agent__titre">Documents au dossier ({{ documents.length }})</h3>
-        <table class="fiche-agent__liste">
+        <table class="fiche-agent__liste fiche-agent__docs">
+          <thead>
+            <tr><th>Document</th><th>Format</th><th>Ajouté le</th></tr>
+          </thead>
           <tbody>
             <tr v-for="d in documents" :key="d.id">
-              <td>{{ d.typeLibelle }}<span v-if="d.libelle"> — {{ d.libelle }}</span></td>
-              <td>{{ d.nomFichier }}</td>
+              <td><strong>{{ d.type === 'AUTRE' && d.libelle ? d.libelle : d.typeLibelle }}</strong></td>
+              <td>{{ d.typeMime === 'application/pdf' ? 'PDF' : 'Image' }} · {{ tailleLisible(d.taille) }}</td>
               <td>{{ fmtDate(d.dateAjout) }}</td>
             </tr>
             <tr v-if="!documents.length"><td colspan="3">Aucun document attaché.</td></tr>
@@ -829,6 +868,17 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
 .fiche-agent__liste td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; }
 .fiche-agent__signature { display: none; }
 .fiche-impression { display: none; }
+.fiche-agent__liste td { overflow-wrap: anywhere; }
+.docs-agent { display: flex; flex-direction: column; gap: 8px; }
+.doc-agent { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; min-width: 0; }
+.doc-agent__icone { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.doc-agent__icone--pdf { background: #fee2e2; color: #b91c1c; }
+.doc-agent__icone--image { background: #dbeafe; color: #1d4ed8; }
+.doc-agent__texte { flex: 1; min-width: 0; }
+.doc-agent__type { font-weight: 600; font-size: 0.92rem; color: #111827; }
+.doc-agent__meta { display: flex; flex-direction: column; font-size: 0.78rem; color: #6b7280; min-width: 0; }
+.doc-agent__fichier { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-agent__actions { display: flex; flex-shrink: 0; }
 .apercu-document { height: 75vh; background: #f3f4f6; display: flex; align-items: center; justify-content: center; }
 .apercu-document iframe { width: 100%; height: 100%; border: 0; }
 .apercu-document img { max-width: 100%; max-height: 100%; object-fit: contain; }
