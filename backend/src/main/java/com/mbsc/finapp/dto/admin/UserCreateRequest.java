@@ -37,5 +37,7 @@ public record UserCreateRequest(
     @jakarta.validation.constraints.Email @Size(max = 150) String emailNotification,
     @Size(max = 100) String fonction,
     @Size(max = 100) String affectation,
-    @NotEmpty List<String> roles
+    @NotEmpty List<String> roles,
+    /** Agent (fiche employé) rattaché à ce compte ; null = aucun. */
+    Long employeId
 ) {}

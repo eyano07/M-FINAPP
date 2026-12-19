@@ -30,5 +30,7 @@ public record EmployeRequest(
     boolean superviseur,
     boolean expatrie,
     /** Ignoré depuis le 18/12/2026 : le compte de prêt est ouvert automatiquement (27281…), comme les autres comptes de l'agent. */
-    @Size(max = 20) String comptePret
+    @Size(max = 20) String comptePret,
+    /** Compte utilisateur à rattacher à l'agent (null = aucun). */
+    Long utilisateurId
 ) {}

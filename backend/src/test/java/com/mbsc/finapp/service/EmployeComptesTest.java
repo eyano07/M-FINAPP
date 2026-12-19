@@ -27,7 +27,7 @@ class EmployeComptesTest {
 
     private final EmployeRepository employes = mock(EmployeRepository.class);
     private final CompteOHADARepository comptes = mock(CompteOHADARepository.class);
-    private final EmployeService service = new EmployeService(employes, comptes);
+    private final EmployeService service = new EmployeService(employes, comptes, org.mockito.Mockito.mock(LienUtilisateurAgentService.class));
 
     private final CompteOHADA collectif = CompteOHADA.builder().id(1L).numero("42211")
         .libelle("Personnel, rémunérations dues — salaires nets").type(TypeCompte.PASSIF).classe(4).build();
@@ -49,7 +49,7 @@ class EmployeComptesTest {
 
     private static EmployeRequest requete(String nom, String comptePret) {
         return new EmployeRequest(nom, null, null, null, null, null, null, null, new BigDecimal("500"), null, 0,
-            null, 0, BigDecimal.ZERO, true, false, false, comptePret);
+            null, 0, BigDecimal.ZERO, true, false, false, comptePret, null);
     }
 
     @Test

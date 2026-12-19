@@ -66,7 +66,41 @@ const form = reactive({
   fonction: '',
   affectation: '',
   roles: [] as string[],
+  /** Agent (fiche employé) rattaché à ce compte ; null = aucun. */
+  employeId: null as number | null,
 })
+
+// ── Agent rattaché (19/12/2026) : choisir un agent reprend ses données dans le formulaire ──
+interface AgentLiable {
+  id: number
+  matricule: string
+  nomComplet: string
+  poste: string | null
+  affectation: string | null
+  email: string | null
+  telephone: string | null
+  actif: boolean
+  utilisateurId: number | null
+}
+const agents = ref<AgentLiable[]>([])
+const agentDe = (userId: number) => agents.value.find(a => a.utilisateurId === userId) ?? null
+/** Agents proposés : libres, ou déjà rattachés au compte en cours de modification. */
+const agentsProposes = computed(() => agents.value
+  .filter(a => a.utilisateurId === null || a.utilisateurId === editId.value)
+  .map(a => ({ value: a.id, title: `${a.matricule} — ${a.nomComplet}${a.poste ? ' (' + a.poste + ')' : ''}` })))
+function reprendreAgent(id: number | null) {
+  form.employeId = id
+  const a = agents.value.find(x => x.id === id)
+  if (!a) return
+  const mots = a.nomComplet.trim().split(/\s+/)
+  form.prenom = mots[0] ?? ''
+  form.nom = mots.slice(1).join(' ') || form.nom
+  if (a.telephone) form.telephone = a.telephone
+  if (a.email) form.emailNotification = a.email
+  if (a.poste) form.fonction = a.poste
+  if (a.affectation) form.affectation = a.affectation
+  if (!editMode.value && !form.email.trim() && a.email) form.email = a.email.toLowerCase()
+}
 /** Bouton œil du champ mot de passe : affiche le mot de passe en clair ; masqué à chaque ouverture du formulaire. */
 const voirMotDePasse = ref(false)
 
@@ -83,6 +117,7 @@ function ouvrirAjouter() {
   form.fonction = ''
   form.affectation = ''
   form.roles = []
+  form.employeId = null
   erreur.value = ''
   dialog.value = true
 }
@@ -100,6 +135,7 @@ function ouvrirModifier(u: UserRow) {
   form.fonction = u.fonction ?? ''
   form.affectation = u.affectation ?? ''
   form.roles = [...u.roles]
+  form.employeId = agentDe(u.id)?.id ?? null
   erreur.value = ''
   dialog.value = true
 }
@@ -114,6 +150,7 @@ async function charger() {
       // Sans cette liste (erreur réseau), on propose tous les rôles : le serveur refusera un rôle indisponible.
       api<string[]>('/admin/roles/disponibles').catch(() => null),
     ])
+    agents.value = await api<AgentLiable[]>('/admin/users/agents').catch(() => [])
     users.value = data.map((u) => ({ ...u, nomComplet: `${u.prenom ?? ''} ${u.nom ?? ''}`.trim() }))
     if (disponibles) rolesDisponibles.value = ALL_ROLES.filter((r) => disponibles.includes(r))
   } catch (e: any) {
@@ -155,6 +192,7 @@ async function enregistrer() {
           emailNotification: form.emailNotification.trim() || null,
           fonction: form.fonction.trim() || null, affectation: form.affectation.trim() || null,
           roles: form.roles,
+          employeId: form.employeId,
         },
       })
       succes.value = 'Utilisateur modifié avec succès.' + noteDroitsParDefaut(modifie.droitsParDefaut)
@@ -167,6 +205,7 @@ async function enregistrer() {
           emailNotification: form.emailNotification.trim() || null,
           fonction: form.fonction.trim() || null, affectation: form.affectation.trim() || null,
           roles: form.roles,
+          employeId: form.employeId,
         },
       })
       succes.value = 'Utilisateur créé avec succès.' + noteDroitsParDefaut(cree.droitsParDefaut)
@@ -352,7 +391,12 @@ const roleColor: Record<string, string> = {
                 <div class="usr-avatar" :style="{ background: u.actif ? 'var(--color-primary-light)' : '#f3f4f6', color: u.actif ? 'var(--color-primary)' : '#9ca3af' }">
                   {{ (u.prenom?.[0] ?? '') + (u.nom?.[0] ?? '') }}
                 </div>
-                <span>{{ u.nomComplet }}</span>
+                <div>
+                  <span>{{ u.nomComplet }}</span>
+                  <div v-if="agentDe(u.id)" class="text-caption text-medium-emphasis">
+                    Agent {{ agentDe(u.id)!.matricule }}
+                  </div>
+                </div>
               </div>
             </td>
             <td class="usr-email">{{ u.email }}</td>
@@ -469,6 +513,21 @@ const roleColor: Record<string, string> = {
           <v-alert v-if="erreur" type="error" variant="tonal" rounded="lg" density="compact" class="mb-3" closable @click:close="erreur = ''">
             {{ erreur }}
           </v-alert>
+
+          <div class="usr-field">
+            <label class="usr-label">Agent rattaché</label>
+            <v-autocomplete
+              :model-value="form.employeId"
+              :items="agentsProposes"
+              placeholder="Choisir un agent pour reprendre ses données (facultatif)"
+              prepend-inner-icon="mdi-badge-account-horizontal-outline"
+              clearable
+              no-data-text="Aucun agent libre"
+              hint="Reprend le nom, le téléphone, l'e-mail, le poste et l'affectation de la fiche employé. Un agent ne peut être rattaché qu'à un seul utilisateur."
+              persistent-hint
+              @update:model-value="reprendreAgent"
+            />
+          </div>
 
           <div class="usr-form-row">
             <div class="usr-field">

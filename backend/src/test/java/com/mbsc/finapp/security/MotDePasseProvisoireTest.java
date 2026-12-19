@@ -62,7 +62,7 @@ class MotDePasseProvisoireTest {
     private final AdminService admin = new AdminService(
         mock(CompteOHADARepository.class), mock(EcritureGrandLivreRepository.class), users, roles,
         mock(TauxChangeRepository.class), encodeur, courant,
-        mock(DocumentationCompteService.class), mock(PermissionService.class), rolesDisponibles);
+        mock(DocumentationCompteService.class), mock(PermissionService.class), rolesDisponibles, mock(com.mbsc.finapp.service.LienUtilisateurAgentService.class));
     private final ProfilService profil = new ProfilService(
         users, courant, mock(StorageService.class), encodeur, mock(PreferenceUtilisateurRepository.class));
 
@@ -100,7 +100,7 @@ class MotDePasseProvisoireTest {
     @Test
     void un_compte_cree_par_l_administrateur_a_un_mot_de_passe_provisoire() {
         UserResponse cree = admin.creerUtilisateur(new UserCreateRequest("Kalunga", "Bruno", "bruno", "provisoire-1",
-            null, null, null, null, List.of("DFIN")));
+            null, null, null, null, List.of("DFIN"), null));
 
         ArgumentCaptor<User> enregistre = ArgumentCaptor.forClass(User.class);
         verify(users).save(enregistre.capture());
@@ -113,7 +113,7 @@ class MotDePasseProvisoireTest {
         User u = compte(5L, "ancien-mdp", false);
         int versionAvant = u.getVersionJetons();
 
-        admin.modifierUtilisateur(5L, new UserUpdateRequest("N", "P", "nouveau-mdp", null, null, null, null, List.of("DFIN")));
+        admin.modifierUtilisateur(5L, new UserUpdateRequest("N", "P", "nouveau-mdp", null, null, null, null, List.of("DFIN"), null));
 
         assertThat(u.isDoitChangerMotDePasse()).isTrue();
         assertThat(u.getVersionJetons()).isEqualTo(versionAvant + 1);
@@ -123,7 +123,7 @@ class MotDePasseProvisoireTest {
     void une_modification_sans_mot_de_passe_ne_touche_pas_au_drapeau() {
         User u = compte(5L, "ancien-mdp", false);
 
-        admin.modifierUtilisateur(5L, new UserUpdateRequest("N", "P", null, null, null, null, null, List.of("DFIN")));
+        admin.modifierUtilisateur(5L, new UserUpdateRequest("N", "P", null, null, null, null, null, List.of("DFIN"), null));
 
         assertThat(u.isDoitChangerMotDePasse()).isFalse();
     }
@@ -133,7 +133,7 @@ class MotDePasseProvisoireTest {
         User soiMeme = compte(1L, "ancien-mdp", false);
         when(courant.requireUser()).thenReturn(soiMeme);
 
-        admin.modifierUtilisateur(1L, new UserUpdateRequest("N", "P", "nouveau-mdp", null, null, null, null, List.of("DFIN")));
+        admin.modifierUtilisateur(1L, new UserUpdateRequest("N", "P", "nouveau-mdp", null, null, null, null, List.of("DFIN"), null));
 
         assertThat(soiMeme.isDoitChangerMotDePasse()).isFalse();
     }
