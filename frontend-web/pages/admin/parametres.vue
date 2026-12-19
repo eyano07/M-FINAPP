@@ -156,6 +156,25 @@ function basculerFiscalite(valeur: boolean | null) {
     fiscalite.debutAnnee = d.getFullYear()
   }
 }
+// ── Préfixe des matricules des agents (19/12/2026) : à définir avant la création des agents par la DRH ──
+const prefixeMatricule = ref('')
+const prefixeEnCours = ref(false)
+watch(() => parametresStore.parametres.prefixeMatricule, v => { prefixeMatricule.value = v || '' }, { immediate: true })
+async function enregistrerPrefixe() {
+  prefixeEnCours.value = true
+  erreur.value = ''
+  succes.value = ''
+  try {
+    await api('/parametres/prefixe-matricule', { method: 'PUT', body: { prefixe: prefixeMatricule.value } })
+    await parametresStore.charger()
+    succes.value = `Préfixe du matricule enregistré : les prochains agents seront numérotés ${parametresStore.parametres.prefixeMatricule}-001, -002…`
+  } catch (e: any) {
+    erreur.value = messageErreurApi(e, "Le préfixe du matricule n'a pas été enregistré.")
+  } finally {
+    prefixeEnCours.value = false
+  }
+}
+
 async function enregistrerFiscalite() {
   fiscaliteEnCours.value = true
   erreur.value = ''
@@ -460,6 +479,31 @@ async function onLogoChoisi(e: Event) {
         </div>
         <p class="param-registre-hint">
           Affichés sur le papier à en-tête des documents (PDF et impressions).
+        </p>
+      </div>
+
+      <!-- ── Ressources humaines : préfixe du matricule ───── -->
+      <div class="param-card">
+        <p class="param-card__title">
+          <v-icon icon="mdi-badge-account-horizontal-outline" size="16" class="mr-2" />
+          Ressources humaines : préfixe du matricule
+        </p>
+        <v-alert v-if="!parametresStore.parametres.prefixeMatricule" type="warning" variant="tonal" density="compact" class="mb-3">
+          Aucun préfixe défini : la DRH ne peut pas encore créer d'agent.
+        </v-alert>
+        <div class="d-flex flex-wrap align-center ga-3">
+          <v-text-field v-model="prefixeMatricule" label="Préfixe" placeholder="ex: ABC" maxlength="10"
+            variant="outlined" density="comfortable" hide-details="auto" style="max-width: 200px"
+            @update:model-value="v => prefixeMatricule = (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '')" />
+          <v-btn color="primary" variant="tonal" :loading="prefixeEnCours" :disabled="prefixeMatricule.length < 2"
+            @click="enregistrerPrefixe">Enregistrer le préfixe</v-btn>
+          <span class="text-body-2 text-medium-emphasis">
+            Matricule du prochain agent : <strong>{{ prefixeMatricule.length >= 2 ? prefixeMatricule + '-001' : '—' }}</strong> (numérotation suivie)
+          </span>
+        </div>
+        <p class="param-registre-hint">
+          2 à 10 lettres ou chiffres. À définir avant la création des agents ; un changement ne s'applique qu'aux agents créés
+          ensuite (les matricules déjà attribués restent inchangés).
         </p>
       </div>
 

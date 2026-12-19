@@ -41,6 +41,7 @@ public class EmployeService {
     private final EmployeRepository repository;
     private final CompteOHADARepository compteRepository;
     private final LienUtilisateurAgentService lienUtilisateur;
+    private final ParametresEntrepriseService parametres;
 
     @PreAuthorize("hasAnyRole('RESP_DRH', 'ADMIN')")
     @Transactional(readOnly = true)
@@ -250,8 +251,14 @@ public class EmployeService {
     /** Collectif sous lequel s'ouvrent les comptes de prêt des agents (27281, 27282…). */
     static final String COMPTE_PRETS = PaieComptabilisationService.COMPTE_PRET_PAR_DEFAUT;
 
+    /** « PREFIXE-001 » : le préfixe est défini par l'administrateur (Administration › Paramètres) avant toute création. */
     private String genererMatricule() {
-        int suivant = repository.dernierSuffixeMatricule() + 1;
-        return String.format("MBSC-%03d", suivant);
+        String prefixe = parametres.obtenirEntite().getPrefixeMatricule();
+        if (prefixe == null || prefixe.isBlank()) {
+            throw new TransitionInvalideException("Le préfixe du matricule n'est pas configuré : l'administrateur doit le "
+                + "définir dans Administration › Paramètres avant la création des agents.");
+        }
+        int suivant = repository.dernierSuffixeMatricule(prefixe) + 1;
+        return String.format("%s-%03d", prefixe, suivant);
     }
 }

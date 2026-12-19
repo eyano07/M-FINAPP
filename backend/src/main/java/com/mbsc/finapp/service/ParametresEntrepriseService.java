@@ -56,6 +56,19 @@ public class ParametresEntrepriseService {
             .orElseGet(() -> repository.save(ParametresEntreprise.builder().nom("MBSC Finapp").build()));
     }
 
+    /** Préfixe des matricules : 2 à 10 lettres ou chiffres, en majuscules (ADMIN). Les matricules existants ne changent pas. */
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public ParametresEntrepriseResponse definirPrefixeMatricule(String prefixe) {
+        String valeur = prefixe == null ? "" : prefixe.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!valeur.matches("[A-Z0-9]{2,10}")) {
+            throw new IllegalArgumentException("Le préfixe du matricule doit compter 2 à 10 lettres ou chiffres, sans espace ni tiret.");
+        }
+        ParametresEntreprise p = charger();
+        p.setPrefixeMatricule(valeur);
+        return ParametresEntrepriseResponse.from(repository.save(p));
+    }
+
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public ParametresEntrepriseResponse mettreAJour(ParametresEntrepriseRequest req) {

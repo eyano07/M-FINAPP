@@ -27,7 +27,14 @@ class EmployeComptesTest {
 
     private final EmployeRepository employes = mock(EmployeRepository.class);
     private final CompteOHADARepository comptes = mock(CompteOHADARepository.class);
-    private final EmployeService service = new EmployeService(employes, comptes, org.mockito.Mockito.mock(LienUtilisateurAgentService.class));
+    private static ParametresEntrepriseService parametresAvecPrefixe() {
+        ParametresEntrepriseService p = org.mockito.Mockito.mock(ParametresEntrepriseService.class);
+        org.mockito.Mockito.when(p.obtenirEntite()).thenReturn(
+            com.mbsc.finapp.domain.ParametresEntreprise.builder().nom("Test").prefixeMatricule("ABC").build());
+        return p;
+    }
+
+    private final EmployeService service = new EmployeService(employes, comptes, org.mockito.Mockito.mock(LienUtilisateurAgentService.class), parametresAvecPrefixe());
 
     private final CompteOHADA collectif = CompteOHADA.builder().id(1L).numero("42211")
         .libelle("Personnel, rémunérations dues — salaires nets").type(TypeCompte.PASSIF).classe(4).build();
@@ -50,6 +57,24 @@ class EmployeComptesTest {
     private static EmployeRequest requete(String nom, String comptePret) {
         return new EmployeRequest(nom, null, null, null, null, null, null, null, new BigDecimal("500"), null, 0,
             null, 0, BigDecimal.ZERO, true, false, false, comptePret, null);
+    }
+
+    @Test
+    void leMatriculePrendLePrefixeDefiniParLAdministrateur() {
+        org.mockito.Mockito.when(employes.dernierSuffixeMatricule("ABC")).thenReturn(4);
+        assertThat(service.creer(requete("Jean Kabila", null)).matricule()).isEqualTo("ABC-005");
+    }
+
+    @Test
+    void sansPrefixeConfigureLaCreationEstRefusee() {
+        ParametresEntrepriseService sansPrefixe = org.mockito.Mockito.mock(ParametresEntrepriseService.class);
+        org.mockito.Mockito.when(sansPrefixe.obtenirEntite())
+            .thenReturn(com.mbsc.finapp.domain.ParametresEntreprise.builder().nom("Test").build());
+        EmployeService sans = new EmployeService(employes, comptes,
+            org.mockito.Mockito.mock(LienUtilisateurAgentService.class), sansPrefixe);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sans.creer(requete("Jean Kabila", null)))
+            .isInstanceOf(com.mbsc.finapp.exception.TransitionInvalideException.class)
+            .hasMessageContaining("préfixe du matricule");
     }
 
     @Test

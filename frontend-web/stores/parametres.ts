@@ -20,6 +20,8 @@ export interface Parametres {
   assujettiTva?: boolean
   /** Adresse du serveur pour les applications Android (URL ou IP), saisie par l'administrateur : QR de « À propos ». */
   adresseServeur?: string | null
+  /** Préfixe des matricules des agents (ex. ABC → ABC-001), défini par l'administrateur ; null = pas encore défini. */
+  prefixeMatricule?: string | null
 }
 
 const DEFAUT: Parametres = {

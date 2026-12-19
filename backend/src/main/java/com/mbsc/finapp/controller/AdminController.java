@@ -210,6 +210,12 @@ public class AdminController {
         return parametresService.mettreAJour(req);
     }
 
+    /** Préfixe des matricules des agents, à définir avant la création des agents (ADMIN). */
+    @PutMapping("/parametres/prefixe-matricule")
+    public ParametresEntrepriseResponse definirPrefixeMatricule(@RequestBody java.util.Map<String, String> corps) {
+        return parametresService.definirPrefixeMatricule(corps.get("prefixe"));
+    }
+
     /** Renseignements de la liasse OHADA : page de garde, fiches R1 à R3 (ADMIN). */
     @GetMapping("/parametres/liasse")
     public InformationsLiasse liasse() {

@@ -78,6 +78,7 @@ public final class AuditLibelles {
         r("PUT", "/admin/users/{}", "Modification d'un utilisateur");
         r("PATCH", "/admin/users/{}/actif", "Activation ou désactivation d'un utilisateur");
         r("PUT", "/parametres", "Modification des informations de l'entreprise");
+        r("PUT", "/parametres/prefixe-matricule", "Définition du préfixe des matricules des agents");
         r("PUT", "/parametres/liasse", "Modification des renseignements de la liasse fiscale (fiches R1 à R3)");
         r("POST", "/parametres/logo", "Remplacement du logo de l'entreprise");
         r("PUT", "/profil", "Modification du profil personnel");

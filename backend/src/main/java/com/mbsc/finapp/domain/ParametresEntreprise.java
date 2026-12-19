@@ -48,6 +48,10 @@ public class ParametresEntreprise {
     @Column(length = 80)
     private String rccm;
 
+    /** Préfixe des matricules des agents (V188), défini par l'administrateur ; null = création d'agent refusée. */
+    @Column(name = "prefixe_matricule", length = 10)
+    private String prefixeMatricule;
+
     @Column(name = "id_nat", length = 80)
     private String idNat;
 

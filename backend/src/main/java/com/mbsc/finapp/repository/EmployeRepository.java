@@ -30,8 +30,8 @@ public interface EmployeRepository extends JpaRepository<Employe, Long> {
         """)
     List<Employe> rechercher(String recherche);
 
-    /** Plus grand suffixe numerique deja utilise dans un matricule "MBSC-NNN" (0 si aucun). */
-    @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(matricule FROM 'MBSC-(\\d+)') AS INTEGER)), 0) " +
-        "FROM drh_employes WHERE matricule ~ '^MBSC-\\d+$'", nativeQuery = true)
-    int dernierSuffixeMatricule();
+    /** Plus grand suffixe numerique deja utilise dans un matricule "PREFIXE-NNN" (0 si aucun). */
+    @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(matricule FROM '-(\\d+)$') AS INTEGER)), 0) " +
+        "FROM drh_employes WHERE matricule ~ ('^' || :prefixe || '-\\d+$')", nativeQuery = true)
+    int dernierSuffixeMatricule(@org.springframework.data.repository.query.Param("prefixe") String prefixe);
 }

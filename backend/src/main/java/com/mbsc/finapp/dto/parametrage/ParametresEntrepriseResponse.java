@@ -20,7 +20,9 @@ public record ParametresEntrepriseResponse(
     /** Régime de TVA de l'entreprise (factures : mention « TVA non applicable » si non assujettie). */
     boolean assujettiTva,
     /** Adresse du serveur pour les applications Android : QR de la page « À propos ». */
-    String adresseServeur
+    String adresseServeur,
+    /** Préfixe des matricules des agents (ex. ABC → ABC-001) ; null tant que l'administrateur ne l'a pas défini. */
+    String prefixeMatricule
 ) {
     public static ParametresEntrepriseResponse from(ParametresEntreprise p) {
         // Parametre de cache-busting (?v=...) : sans lui, le navigateur
@@ -32,6 +34,6 @@ public record ParametresEntrepriseResponse(
         return new ParametresEntrepriseResponse(
             p.getNom(), p.getNomComplet(), p.getSlogan(), p.getAdresse(), p.getTelephone(),
             p.getEmail(), p.getRccm(), p.getIdNat(), p.getNif(), logoUrl, p.getCouleurPrimaire(), p.getModeleEntete(),
-            p.isAssujettiTva(), p.getAdresseServeur());
+            p.isAssujettiTva(), p.getAdresseServeur(), p.getPrefixeMatricule());
     }
 }

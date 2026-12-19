@@ -422,12 +422,18 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
           :loading="exportEnCours" @click="exporterExcel">
           Classeur Excel
         </v-btn>
-        <v-btn v-if="canWrite" color="success" variant="flat" rounded="lg" prepend-icon="mdi-plus" @click="ouvrirAjout">
+        <v-btn v-if="canWrite" color="success" variant="flat" rounded="lg" prepend-icon="mdi-plus"
+          :disabled="!parametresStore.parametres.prefixeMatricule" @click="ouvrirAjout">
           Nouvel employé
         </v-btn>
       </div>
     </div>
 
+    <v-alert v-if="canWrite && parametresStore.parametres.nom && !parametresStore.parametres.prefixeMatricule" type="warning"
+      variant="tonal" class="mb-4 no-print">
+      Le préfixe du matricule n'est pas encore défini : demandez à l'administrateur de le configurer
+      (Administration › Paramètres) avant de créer des agents.
+    </v-alert>
     <v-alert v-if="succes" type="success" variant="tonal" class="mb-4 no-print" closable @click:close="succes = ''">{{ succes }}</v-alert>
     <v-alert v-if="erreur && !dialog && !detailDialog" type="error" variant="tonal" class="mb-4 no-print" closable @click:close="erreur = ''">{{ erreur }}</v-alert>
 
