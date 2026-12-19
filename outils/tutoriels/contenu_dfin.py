@@ -255,7 +255,7 @@ SECTIONS = [
       "chaque agent). Si la période de ce jour est déjà verrouillée, la pièce est datée du lendemain du verrou. "
       "Seuls les agents <b>conformes à la parafiscalité</b> (fiche employé) donnent lieu à IPR, CNSS, INPP et ONEM en "
       "comptabilité, au tableau de bord et dans les notes de versement ; pour un agent non conforme, la parafiscalité "
-      "figure sur son reçu à titre informatif seulement.",
+      "figure sur son bulletin à titre informatif seulement.",
     ],
   },
 ]
