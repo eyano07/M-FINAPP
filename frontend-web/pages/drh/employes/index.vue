@@ -28,7 +28,24 @@ interface Employe {
   comptePret: string | null
   /** Compte d'avances de l'agent (42111…, sous 4211), ouvert par le serveur à la création (audit DRH, D-06). */
   compteAvance?: string | null
+  /** Une photo d'identité (type passeport) est enregistrée. */
+  aPhoto?: boolean
 }
+
+interface LignePaie {
+  bulletinId: number
+  mois: number
+  annee: number
+  statut: string
+  salaireNet: number | null
+  netFc: number | null
+  notePaie: string | null
+  payee: boolean
+  datePaiement: string | null
+}
+interface HistoriquePaie { nombrePaiements: number, totalPaye: number, bulletins: LignePaie[] }
+
+const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
 
 const SITUATIONS = [
   { value: 'CELIBATAIRE', title: 'Célibataire' },
@@ -40,6 +57,80 @@ const SITUATIONS = [
 const api = useApi()
 const auth = useAuthStore()
 const canWrite = computed(() => auth.hasAnyRole(['RESP_DRH']))
+const parametresStore = useParametresStore()
+
+// ── Photo d'identité (facultative), servie avec le jeton : chargée en blob puis affichée par URL locale ──
+const photos = reactive<Record<number, string>>({})
+async function chargerPhoto(e: Employe) {
+  if (!e.aPhoto || photos[e.id]) return
+  try {
+    const blob = await api<Blob>(`/drh/employes/${e.id}/photo`, { responseType: 'blob' })
+    photos[e.id] = URL.createObjectURL(blob)
+  } catch { /* photo illisible : on affiche les initiales */ }
+}
+function oublierPhoto(id: number) {
+  if (photos[id]) { URL.revokeObjectURL(photos[id]); delete photos[id] }
+}
+const initiales = (nom: string) => nom.split(/\s+/).filter(Boolean).slice(0, 2).map(m => m[0]!.toUpperCase()).join('')
+
+const photoFichier = ref<File | null>(null)
+const photoApercu = ref<string | null>(null)
+const photoRetiree = ref(false)
+const photoInput = ref<HTMLInputElement | null>(null)
+function reinitialiserPhoto() {
+  if (photoApercu.value) URL.revokeObjectURL(photoApercu.value)
+  photoFichier.value = null
+  photoApercu.value = null
+  photoRetiree.value = false
+}
+function choisirPhoto(ev: Event) {
+  const f = (ev.target as HTMLInputElement).files?.[0]
+  ;(ev.target as HTMLInputElement).value = ''
+  if (!f) return
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { erreur.value = 'Format non autorisé. Formats acceptés : JPEG, PNG, WEBP.'; return }
+  if (f.size > 5 * 1024 * 1024) { erreur.value = 'La photo dépasse la taille maximale autorisée (5 Mo).'; return }
+  reinitialiserPhoto()
+  photoFichier.value = f
+  photoApercu.value = URL.createObjectURL(f)
+}
+function retirerPhoto() {
+  reinitialiserPhoto()
+  photoRetiree.value = true
+}
+const photoFormulaire = computed(() => {
+  if (photoApercu.value) return photoApercu.value
+  if (photoRetiree.value || !editing.value) return null
+  return photos[editing.value.id] ?? null
+})
+
+// ── Fiche détaillée (clic sur une ligne), imprimable, avec le nombre de paiements ──
+const detailDialog = ref(false)
+const detail = ref<Employe | null>(null)
+const historique = ref<HistoriquePaie | null>(null)
+const chargementDetail = ref(false)
+const dateImpression = ref('')
+async function ouvrirDetail(e: Employe) {
+  detail.value = e
+  historique.value = null
+  detailDialog.value = true
+  chargerPhoto(e)
+  chargementDetail.value = true
+  try {
+    historique.value = await api<HistoriquePaie>(`/drh/employes/${e.id}/paiements`)
+  } catch (err: any) {
+    erreur.value = messageErreurApi(err, "Impossible de charger l'historique de paie.")
+  } finally {
+    chargementDetail.value = false
+  }
+}
+function clicLigne(_: Event, ligne: { item: Employe }) {
+  ouvrirDetail(ligne.item)
+}
+function imprimerFiche() {
+  dateImpression.value = new Date().toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
+  nextTick(() => window.print())
+}
+const libelleStatut = (s: string) => ({ BROUILLON: 'Brouillon', VALIDE: 'Validé', ANNULE: 'Annulé' } as Record<string, string>)[s] ?? s
 
 const loading = ref(false)
 const saving = ref(false)
@@ -67,13 +158,14 @@ async function charger() {
   erreur.value = ''
   try {
     employes.value = await api<Employe[]>('/drh/employes', { params: recherche.value ? { q: recherche.value } : {} })
+    employes.value.forEach(chargerPhoto)
   } catch (e: any) {
     erreur.value = messageErreurApi(e, 'Impossible de charger la liste des employés.')
   } finally {
     loading.value = false
   }
 }
-onMounted(charger)
+onMounted(() => { charger(); parametresStore.charger() })
 let rechercheTimer: ReturnType<typeof setTimeout> | null = null
 watch(recherche, () => {
   if (rechercheTimer) clearTimeout(rechercheTimer)
@@ -83,6 +175,7 @@ watch(recherche, () => {
 function ouvrirAjout() {
   editing.value = null
   Object.assign(form, formVide())
+  reinitialiserPhoto()
   erreur.value = ''
   dialog.value = true
 }
@@ -97,6 +190,8 @@ function ouvrirEdition(e: Employe) {
     nombreEnfants: e.nombreEnfants, diplome: e.diplome ?? '', ancienneteAnnees: e.ancienneteAnnees,
     rendementPct: e.rendementPct, conforme: e.conforme, superviseur: e.superviseur, expatrie: e.expatrie,
   })
+  reinitialiserPhoto()
+  chargerPhoto(e)
   erreur.value = ''
   dialog.value = true
 }
@@ -109,13 +204,29 @@ async function enregistrer() {
   saving.value = true
   erreur.value = ''
   try {
+    let enregistre: Employe
     if (editing.value) {
-      await api(`/drh/employes/${editing.value.id}`, { method: 'PUT', body: form })
+      enregistre = await api<Employe>(`/drh/employes/${editing.value.id}`, { method: 'PUT', body: form })
       succes.value = 'Employé modifié.'
     } else {
-      await api('/drh/employes', { method: 'POST', body: form })
+      enregistre = await api<Employe>('/drh/employes', { method: 'POST', body: form })
       succes.value = 'Employé créé.'
     }
+    // Photo facultative : envoyée après la fiche (il faut l'identifiant de l'agent).
+    if (photoFichier.value) {
+      const fd = new FormData()
+      fd.append('fichier', photoFichier.value)
+      oublierPhoto(enregistre.id)
+      try {
+        await api(`/drh/employes/${enregistre.id}/photo`, { method: 'POST', body: fd })
+      } catch (e: any) {
+        succes.value += ' ' + messageErreurApi(e, "La photo n'a pas pu être enregistrée.")
+      }
+    } else if (photoRetiree.value && editing.value?.aPhoto) {
+      oublierPhoto(enregistre.id)
+      await api(`/drh/employes/${enregistre.id}/photo`, { method: 'DELETE' })
+    }
+    reinitialiserPhoto()
     dialog.value = false
     await charger()
   } catch (e: any) {
@@ -159,7 +270,7 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
 
 <template>
   <div>
-    <div class="page-head">
+    <div class="page-head no-print">
       <div>
         <h1 class="page-title">Employés</h1>
         <p class="page-sub">Fiches du personnel MBSC — matricule, salaire de base, situation familiale</p>
@@ -175,13 +286,13 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
       </div>
     </div>
 
-    <v-alert v-if="succes" type="success" variant="tonal" class="mb-4" closable @click:close="succes = ''">{{ succes }}</v-alert>
-    <v-alert v-if="erreur && !dialog" type="error" variant="tonal" class="mb-4" closable @click:close="erreur = ''">{{ erreur }}</v-alert>
+    <v-alert v-if="succes" type="success" variant="tonal" class="mb-4 no-print" closable @click:close="succes = ''">{{ succes }}</v-alert>
+    <v-alert v-if="erreur && !dialog && !detailDialog" type="error" variant="tonal" class="mb-4 no-print" closable @click:close="erreur = ''">{{ erreur }}</v-alert>
 
     <v-text-field v-model="recherche" prepend-inner-icon="mdi-magnify" placeholder="Rechercher un employé (nom, matricule...)"
-      variant="outlined" density="comfortable" rounded="lg" hide-details class="mb-4" style="max-width: 420px" clearable />
+      variant="outlined" density="comfortable" rounded="lg" hide-details class="mb-4 no-print" style="max-width: 420px" clearable />
 
-    <v-card class="classroom-card">
+    <v-card class="classroom-card no-print">
       <v-data-table
         :headers="[
           { title: 'Matricule', key: 'matricule' },
@@ -200,7 +311,19 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
         :items="employes"
         :loading="loading"
         items-per-page="25"
+        hover
+        class="lignes-cliquables"
+        @click:row="clicLigne"
       >
+        <template #item.nomComplet="{ item }">
+          <div class="d-flex align-center ga-2">
+            <v-avatar size="28" color="primary" variant="tonal">
+              <v-img v-if="photos[item.id]" :src="photos[item.id]" cover />
+              <span v-else class="text-caption font-weight-bold">{{ initiales(item.nomComplet) }}</span>
+            </v-avatar>
+            <span>{{ item.nomComplet }}</span>
+          </div>
+        </template>
         <template #item.salaireBaseUsd="{ item }">{{ fmtUsd(item.salaireBaseUsd) }}</template>
         <template #item.situationFamiliale="{ item }">{{ situationLabel(item.situationFamiliale) }}</template>
         <template #item.compteRemuneration="{ item }">{{ item.compteRemuneration ?? '—' }}</template>
@@ -215,10 +338,10 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
           </span>
         </template>
         <template #item.actions="{ item }">
-          <v-btn v-if="canWrite" size="small" variant="text" icon="mdi-pencil-outline" title="Modifier" @click="ouvrirEdition(item)" />
+          <v-btn v-if="canWrite" size="small" variant="text" icon="mdi-pencil-outline" title="Modifier" @click.stop="ouvrirEdition(item)" />
           <v-btn v-if="canWrite" size="small" variant="text" :color="item.actif ? 'error' : 'success'"
             :icon="item.actif ? 'mdi-account-off-outline' : 'mdi-account-check-outline'"
-            :title="item.actif ? 'Désactiver' : 'Réactiver'" @click="basculerActif(item)" />
+            :title="item.actif ? 'Désactiver' : 'Réactiver'" @click.stop="basculerActif(item)" />
         </template>
         <template #no-data>
           <div class="pa-6 text-center text-medium-emphasis">Aucun employé enregistré.</div>
@@ -232,6 +355,22 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
         <v-divider />
         <v-card-text>
           <v-alert v-if="erreur" type="error" variant="tonal" density="compact" class="mb-3">{{ erreur }}</v-alert>
+          <!-- Photo d'identité (type passeport), facultative : JPEG, PNG ou WEBP, 5 Mo au plus. -->
+          <div class="d-flex align-center ga-4 mb-4">
+            <div class="photo-passeport">
+              <img v-if="photoFormulaire" :src="photoFormulaire" alt="Photo d'identité">
+              <v-icon v-else icon="mdi-account" size="44" color="grey-lighten-1" />
+            </div>
+            <div>
+              <div class="text-body-2 font-weight-medium">Photo d'identité (facultative)</div>
+              <div class="text-caption text-medium-emphasis mb-2">Format passeport — JPEG, PNG ou WEBP, 5 Mo au plus</div>
+              <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="choisirPhoto">
+              <v-btn size="small" variant="tonal" color="primary" prepend-icon="mdi-camera-outline" @click="photoInput?.click()">
+                {{ photoFormulaire ? 'Changer la photo' : 'Ajouter une photo' }}
+              </v-btn>
+              <v-btn v-if="photoFormulaire" size="small" variant="text" color="error" class="ml-2" @click="retirerPhoto">Retirer</v-btn>
+            </div>
+          </div>
           <v-row>
             <v-col cols="12" md="6"><v-text-field v-model="form.nomComplet" label="Nom complet *" variant="outlined" density="comfortable" /></v-col>
             <v-col cols="12" md="3"><v-text-field v-model="form.poste" label="Poste" variant="outlined" density="comfortable" /></v-col>
@@ -290,5 +429,190 @@ const situationLabel = (v: string | null) => SITUATIONS.find(s => s.value === v)
         </v-card-actions>
       </v-card>
     </v-dialog>
+    <!-- Fiche détaillée de l'agent : contenu commun à la boîte de dialogue et à l'impression. -->
+    <v-dialog v-model="detailDialog" max-width="820" scrollable>
+      <v-card v-if="detail">
+        <v-card-title class="d-flex align-center">
+          <span>Fiche de l'agent</span>
+          <v-spacer />
+          <v-btn variant="tonal" color="primary" size="small" prepend-icon="mdi-printer-outline" class="mr-2" @click="imprimerFiche">Imprimer</v-btn>
+          <v-btn v-if="canWrite" variant="text" size="small" prepend-icon="mdi-pencil-outline" class="mr-1"
+            @click="detailDialog = false; ouvrirEdition(detail)">Modifier</v-btn>
+          <v-btn icon="mdi-close" variant="text" size="small" @click="detailDialog = false" />
+        </v-card-title>
+        <v-divider />
+        <v-card-text>
+          <v-alert v-if="erreur" type="error" variant="tonal" density="compact" class="mb-3">{{ erreur }}</v-alert>
+          <div class="fiche-agent">
+            <div class="fiche-agent__entete">
+              <div class="photo-passeport">
+                <img v-if="photos[detail.id]" :src="photos[detail.id]" alt="Photo d'identité">
+                <v-icon v-else icon="mdi-account" size="44" color="grey-lighten-1" />
+              </div>
+              <div>
+                <div class="fiche-agent__nom">{{ detail.nomComplet }}</div>
+                <div class="fiche-agent__sous">{{ detail.matricule }} · {{ detail.poste || '—' }} · {{ detail.affectation || '—' }}</div>
+                <div class="fiche-agent__badges">
+                  <span>{{ detail.conforme ? 'Conforme à la parafiscalité' : 'Non conforme à la parafiscalité' }}</span>
+                  <span>{{ detail.actif ? 'Actif' : 'Désactivé' }}</span>
+                  <span v-if="detail.expatrie">Expatrié</span>
+                </div>
+              </div>
+              <div class="fiche-agent__compteur">
+                <div class="fiche-agent__compteur-nb">{{ historique ? historique.nombrePaiements : '…' }}</div>
+                <div class="fiche-agent__compteur-lib">fois payé</div>
+                <div class="fiche-agent__compteur-total">{{ historique ? fmtUsd(historique.totalPaye) : '' }}</div>
+              </div>
+            </div>
+
+            <h3 class="fiche-agent__titre">Identité et contrat</h3>
+            <table class="fiche-agent__table">
+              <tbody>
+                <tr><th>Catégorie</th><td>{{ detail.categorie || '—' }}</td><th>Date d'embauche</th><td>{{ fmtDate(detail.dateEmbauche) }}</td></tr>
+                <tr><th>Email</th><td>{{ detail.email || '—' }}</td><th>Date de naissance</th><td>{{ fmtDate(detail.dateNaissance) }}</td></tr>
+                <tr><th>Téléphone</th><td>{{ detail.telephone || '—' }}</td><th>Salaire de base</th><td>{{ fmtUsd(detail.salaireBaseUsd) }}</td></tr>
+                <tr><th>Situation familiale</th><td>{{ situationLabel(detail.situationFamiliale) }}</td><th>Enfants</th><td>{{ detail.nombreEnfants }}</td></tr>
+                <tr><th>Diplôme</th><td>{{ detail.diplome || '—' }}</td><th>Ancienneté</th><td>{{ detail.ancienneteAnnees }} an(s)</td></tr>
+                <tr><th>Rendement</th><td>{{ detail.rendementPct != null ? detail.rendementPct + ' %' : '—' }}</td><th>Compte de rémunérations</th><td>{{ detail.compteRemuneration || '—' }}</td></tr>
+                <tr><th>Compte d'avances</th><td>{{ detail.compteAvance || '—' }}</td><th>Compte de prêt</th><td>{{ detail.comptePret || '—' }}</td></tr>
+              </tbody>
+            </table>
+
+            <h3 class="fiche-agent__titre">
+              Paiements — {{ historique ? `payé ${historique.nombrePaiements} fois, ${fmtUsd(historique.totalPaye)} au total` : '…' }}
+            </h3>
+            <v-progress-linear v-if="chargementDetail" indeterminate color="primary" class="mb-2 no-print" />
+            <table class="fiche-agent__liste">
+              <thead>
+                <tr><th>Période</th><th>Bulletin</th><th class="text-right">Net à payer</th><th>Note de paie</th><th>Payé le</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="l in historique?.bulletins ?? []" :key="l.bulletinId">
+                  <td>{{ MOIS[l.mois - 1] }} {{ l.annee }}</td>
+                  <td>{{ libelleStatut(l.statut) }}</td>
+                  <td class="text-right">{{ fmtUsd(l.salaireNet) }}</td>
+                  <td>{{ l.notePaie || '—' }}</td>
+                  <td>{{ l.payee ? (l.datePaiement ? fmtDate(l.datePaiement) : 'Payé') : 'Non payé' }}</td>
+                </tr>
+                <tr v-if="historique && !historique.bulletins.length">
+                  <td colspan="5" class="text-center text-medium-emphasis">Aucun bulletin pour cet agent.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </v-card-text>
+      </v-card>
+    </v-dialog>
+
+    <!-- Impression : la boîte de dialogue n'est pas imprimée (overlays masqués) ; la fiche est reprise ici. -->
+    <div v-if="detail && detailDialog" class="fiche-impression">
+      <div class="etat-print-header print-entete">
+        <div class="etat-print-header__brand print-entete__marque">
+          <div class="etat-print-header__logo print-entete__logo" :class="{ 'etat-print-header__logo--image': parametresStore.parametres.logoUrl }">
+            <img v-if="parametresStore.parametres.logoUrl" :src="parametresStore.parametres.logoUrl" alt="Logo">
+            <v-icon v-else icon="mdi-finance" size="16" color="white" />
+          </div>
+          <div>
+            <span class="etat-print-header__company print-entete__nom">{{ parametresStore.parametres.nom }}</span>
+            <span class="etat-print-header__service">Direction des Ressources Humaines</span>
+            <span class="etat-print-header__doc">Fiche de l'agent — {{ detail.matricule }}</span>
+          </div>
+        </div>
+        <div class="etat-print-header__meta print-entete__meta">
+          <span>Imprimé le : {{ dateImpression }}</span>
+        </div>
+      </div>
+      <div class="fiche-agent">
+        <div class="fiche-agent__entete">
+          <div class="photo-passeport">
+            <img v-if="photos[detail.id]" :src="photos[detail.id]" alt="Photo d'identité">
+          </div>
+          <div>
+            <div class="fiche-agent__nom">{{ detail.nomComplet }}</div>
+            <div class="fiche-agent__sous">{{ detail.matricule }} · {{ detail.poste || '—' }} · {{ detail.affectation || '—' }}</div>
+            <div class="fiche-agent__badges">
+              <span>{{ detail.conforme ? 'Conforme à la parafiscalité' : 'Non conforme à la parafiscalité' }}</span>
+              <span>{{ detail.actif ? 'Actif' : 'Désactivé' }}</span>
+              <span v-if="detail.expatrie">Expatrié</span>
+            </div>
+          </div>
+          <div class="fiche-agent__compteur">
+            <div class="fiche-agent__compteur-nb">{{ historique?.nombrePaiements ?? 0 }}</div>
+            <div class="fiche-agent__compteur-lib">fois payé</div>
+            <div class="fiche-agent__compteur-total">{{ fmtUsd(historique?.totalPaye ?? 0) }}</div>
+          </div>
+        </div>
+        <h3 class="fiche-agent__titre">Identité et contrat</h3>
+        <table class="fiche-agent__table">
+          <tbody>
+            <tr><th>Catégorie</th><td>{{ detail.categorie || '—' }}</td><th>Date d'embauche</th><td>{{ fmtDate(detail.dateEmbauche) }}</td></tr>
+            <tr><th>Email</th><td>{{ detail.email || '—' }}</td><th>Date de naissance</th><td>{{ fmtDate(detail.dateNaissance) }}</td></tr>
+            <tr><th>Téléphone</th><td>{{ detail.telephone || '—' }}</td><th>Salaire de base</th><td>{{ fmtUsd(detail.salaireBaseUsd) }}</td></tr>
+            <tr><th>Situation familiale</th><td>{{ situationLabel(detail.situationFamiliale) }}</td><th>Enfants</th><td>{{ detail.nombreEnfants }}</td></tr>
+            <tr><th>Diplôme</th><td>{{ detail.diplome || '—' }}</td><th>Ancienneté</th><td>{{ detail.ancienneteAnnees }} an(s)</td></tr>
+            <tr><th>Rendement</th><td>{{ detail.rendementPct != null ? detail.rendementPct + ' %' : '—' }}</td><th>Compte de rémunérations</th><td>{{ detail.compteRemuneration || '—' }}</td></tr>
+            <tr><th>Compte d'avances</th><td>{{ detail.compteAvance || '—' }}</td><th>Compte de prêt</th><td>{{ detail.comptePret || '—' }}</td></tr>
+          </tbody>
+        </table>
+        <h3 class="fiche-agent__titre">Paiements — payé {{ historique?.nombrePaiements ?? 0 }} fois, {{ fmtUsd(historique?.totalPaye ?? 0) }} au total</h3>
+        <table class="fiche-agent__liste">
+          <thead>
+            <tr><th>Période</th><th>Bulletin</th><th class="text-right">Net à payer</th><th>Note de paie</th><th>Payé le</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="l in historique?.bulletins ?? []" :key="l.bulletinId">
+              <td>{{ MOIS[l.mois - 1] }} {{ l.annee }}</td>
+              <td>{{ libelleStatut(l.statut) }}</td>
+              <td class="text-right">{{ fmtUsd(l.salaireNet) }}</td>
+              <td>{{ l.notePaie || '—' }}</td>
+              <td>{{ l.payee ? (l.datePaiement ? fmtDate(l.datePaiement) : 'Payé') : 'Non payé' }}</td>
+            </tr>
+            <tr v-if="!historique?.bulletins.length"><td colspan="5">Aucun bulletin pour cet agent.</td></tr>
+          </tbody>
+        </table>
+        <div class="fiche-agent__signature">Le Responsable des Ressources Humaines</div>
+      </div>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.lignes-cliquables :deep(tbody tr) { cursor: pointer; }
+.photo-passeport {
+  width: 96px;
+  height: 120px;
+  flex-shrink: 0;
+  border: 1px solid var(--hairline, #e5e7eb);
+  border-radius: 6px;
+  background: #f9fafb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.photo-passeport img { width: 100%; height: 100%; object-fit: cover; }
+.fiche-agent__entete { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.fiche-agent__nom { font-size: 1.25rem; font-weight: 700; }
+.fiche-agent__sous { color: #6b7280; font-size: 0.9rem; }
+.fiche-agent__badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.fiche-agent__badges span { font-size: 0.75rem; padding: 2px 8px; border-radius: 10px; background: #eef2f7; color: #374151; }
+.fiche-agent__compteur { margin-left: auto; text-align: center; padding: 8px 16px; border: 1px solid #d1fae5; border-radius: 10px; background: #f0fdf4; }
+.fiche-agent__compteur-nb { font-size: 1.8rem; font-weight: 800; color: #15803d; line-height: 1.1; }
+.fiche-agent__compteur-lib { font-size: 0.75rem; color: #166534; }
+.fiche-agent__compteur-total { font-size: 0.8rem; font-weight: 600; color: #166534; }
+.fiche-agent__titre { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: #374151; margin: 16px 0 6px; }
+.fiche-agent__table, .fiche-agent__liste { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.fiche-agent__table th { text-align: left; font-weight: 500; color: #6b7280; padding: 5px 8px; width: 20%; }
+.fiche-agent__table td { padding: 5px 8px; width: 30%; }
+.fiche-agent__table tr { border-bottom: 1px solid #f1f5f9; }
+.fiche-agent__liste th { text-align: left; padding: 6px 8px; font-size: 0.7rem; text-transform: uppercase; color: #6b7280; border-bottom: 1px solid #e5e7eb; }
+.fiche-agent__liste td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; }
+.fiche-agent__signature { display: none; }
+.fiche-impression { display: none; }
+
+@media print {
+  .fiche-impression { display: block; }
+  .fiche-agent__compteur { border-color: #999; background: #fff; }
+  .fiche-agent__signature { display: block; margin: 48px 0 0 auto; width: 260px; padding-top: 40px; border-top: 1px solid #333; text-align: center; font-size: 0.85rem; }
+}
+</style>
